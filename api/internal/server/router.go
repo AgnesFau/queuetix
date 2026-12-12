@@ -2,14 +2,23 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/AgnesFau/queuetix/api/internal/platform/middleware"
 )
 
 // NewRouter builds the Gin engine with all API routes registered.
-func NewRouter() *gin.Engine {
+// Every request gets a request ID and one JSON access log line on log.
+func NewRouter(log *slog.Logger) *gin.Engine {
 	r := gin.New()
+	// Don't trust X-Forwarded-For from anyone until Nginx is in front (T0.16),
+	// so client_ip can't be spoofed by clients.
+	_ = r.SetTrustedProxies(nil)
+
+	r.Use(middleware.RequestID(), middleware.AccessLog(log))
 
 	r.GET("/healthz", healthz)
 

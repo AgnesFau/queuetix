@@ -5,14 +5,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
+	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 )
 
@@ -23,17 +26,28 @@ func main() {
 		os.Exit(1)
 	}
 
+	level := slog.LevelInfo
+	if cfg.AppEnv == config.EnvDevelopment {
+		level = slog.LevelDebug
+	} else {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	log := logger.New(os.Stdout, level)
+	slog.SetDefault(log)
+
 	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.NewRouter(),
+		Handler:           server.NewRouter(log),
 		ReadHeaderTimeout: 5 * time.Second,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 	}
 
 	go func() {
-		log.Printf("api listening on %s (env=%s)", addr, cfg.AppEnv)
+		log.Info("api listening", "addr", addr, "env", cfg.AppEnv)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen: %v", err)
+			log.Error("listen failed", "err", err)
+			os.Exit(1)
 		}
 	}()
 
@@ -44,7 +58,7 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("shutdown: %v", err)
+		log.Error("shutdown failed", "err", err)
 	}
-	log.Print("api stopped")
+	log.Info("api stopped")
 }
