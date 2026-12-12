@@ -23,7 +23,8 @@ func TestHealthz(t *testing.T) {
 		wantBody   string
 	}{
 		{"healthz ok", http.MethodGet, "/healthz", http.StatusOK, `{"status":"ok"}`},
-		{"unknown route", http.MethodGet, "/nope", http.StatusNotFound, ""},
+		{"unknown route", http.MethodGet, "/nope", http.StatusNotFound, `{"code":"not_found","message":"route not found"}`},
+		{"wrong method", http.MethodPost, "/healthz", http.StatusMethodNotAllowed, `{"code":"method_not_allowed","message":"method not allowed"}`},
 	}
 
 	router := NewRouter(slog.New(slog.DiscardHandler))
