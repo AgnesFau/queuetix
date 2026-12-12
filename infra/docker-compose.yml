@@ -1,5 +1,3 @@
-# Local development stack. Run from the repo root so the root .env is used:
-#   docker compose --env-file .env -f infra/docker-compose.yml up -d postgres
 name: queuetix
 
 services:
@@ -12,11 +10,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-queuetix}
       TZ: UTC
     ports:
-      # Localhost only: reachable by the API/tools on this machine, not the network.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      # Postgres 18+ keeps data under /var/lib/postgresql/<major>/docker,
-      # so the volume is mounted at the parent directory.
       - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
@@ -25,5 +20,32 @@ services:
       retries: 10
       start_period: 10s
 
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server
+        --requirepass "$$REDIS_PASSWORD"
+        --maxmemory-policy noeviction
+        --appendonly yes
+        --appendfsync everysec
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
 volumes:
   postgres-data:
+  redis-data:
