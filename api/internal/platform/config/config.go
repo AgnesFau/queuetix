@@ -1,5 +1,3 @@
-// Package config loads application configuration from environment variables.
-// It is the only place that reads env vars; everything else receives a Config.
 package config
 
 import (
@@ -9,27 +7,20 @@ import (
 	"strings"
 )
 
-// Environments accepted in APP_ENV.
 const (
 	EnvDevelopment = "development"
 	EnvProduction  = "production"
 )
 
-// Config holds all runtime configuration for the API.
 type Config struct {
-	// AppEnv is "development" or "production" (APP_ENV, required).
-	AppEnv string
-	// HTTPPort is the port the API listens on (PORT, default 8080).
+	AppEnv   string
 	HTTPPort int
 }
 
-// Load reads configuration from the process environment.
 func Load() (Config, error) {
 	return load(os.LookupEnv)
 }
 
-// load reads configuration using lookup, so tests can supply their own env.
-// It reports every problem at once instead of stopping at the first one.
 func load(lookup func(string) (string, bool)) (Config, error) {
 	r := reader{lookup: lookup}
 
@@ -44,7 +35,6 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	return cfg, nil
 }
 
-// Error lists every configuration problem found, one per line.
 type Error struct {
 	Problems []error
 }
@@ -59,10 +49,8 @@ func (e *Error) Error() string {
 	return b.String()
 }
 
-// Unwrap exposes the individual problems to errors.Is / errors.As.
 func (e *Error) Unwrap() []error { return e.Problems }
 
-// reader accumulates validation errors while reading env vars.
 type reader struct {
 	lookup func(string) (string, bool)
 	errs   []error
@@ -77,7 +65,6 @@ func (r *reader) fail(format string, args ...any) {
 	r.errs = append(r.errs, fmt.Errorf(format, args...))
 }
 
-// oneOf reads a required var that must be one of allowed.
 func (r *reader) oneOf(key string, allowed ...string) string {
 	v := r.get(key)
 	if v == "" {
@@ -93,7 +80,6 @@ func (r *reader) oneOf(key string, allowed ...string) string {
 	return ""
 }
 
-// port reads an optional TCP port, falling back to def when unset.
 func (r *reader) port(key string, def int) int {
 	v := r.get(key)
 	if v == "" {

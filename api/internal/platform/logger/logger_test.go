@@ -21,7 +21,7 @@ func TestLoggerRequestID(t *testing.T) {
 	tests := []struct {
 		name   string
 		ctx    context.Context
-		wantID string // "" means the attribute must be absent
+		wantID string
 	}{
 		{"with request id", WithRequestID(context.Background(), "abc-123"), "abc-123"},
 		{"without request id", context.Background(), ""},

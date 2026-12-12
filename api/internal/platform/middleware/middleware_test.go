@@ -19,8 +19,6 @@ func TestMain(m *testing.M) {
 	m.Run()
 }
 
-// newEngine builds an engine with RequestID + AccessLog and a few test routes.
-// /echo returns the request ID the handler sees in its context.
 func newEngine(buf *bytes.Buffer) *gin.Engine {
 	r := gin.New()
 	r.Use(RequestID(), AccessLog(logger.New(buf, slog.LevelInfo)))
@@ -46,8 +44,8 @@ func do(r http.Handler, path string, header map[string]string) *httptest.Respons
 func TestRequestID(t *testing.T) {
 	tests := []struct {
 		name     string
-		incoming string // "" means header not sent
-		wantSame bool   // incoming value must be reused
+		incoming string
+		wantSame bool
 	}{
 		{"generated when missing", "", false},
 		{"valid incoming reused", "nginx-req.123_ABC", true},

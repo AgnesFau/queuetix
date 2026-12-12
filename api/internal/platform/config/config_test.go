@@ -17,7 +17,7 @@ func TestLoad(t *testing.T) {
 		name     string
 		env      map[string]string
 		want     Config
-		wantErrs []string // substrings that must all appear in the error
+		wantErrs []string
 	}{
 		{
 			name: "defaults applied",
