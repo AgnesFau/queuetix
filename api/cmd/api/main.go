@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -11,13 +12,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 )
 
 func main() {
-	// TODO(T0.3): replace with the config loader.
-	addr := ":" + envOr("PORT", "8080")
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "api: %v\n", err)
+		os.Exit(1)
+	}
 
+	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           server.NewRouter(),
@@ -25,7 +31,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("api listening on %s", addr)
+		log.Printf("api listening on %s (env=%s)", addr, cfg.AppEnv)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("listen: %v", err)
 		}
@@ -41,11 +47,4 @@ func main() {
 		log.Printf("shutdown: %v", err)
 	}
 	log.Print("api stopped")
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }
