@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,7 +26,7 @@ func TestHealthz(t *testing.T) {
 		{"unknown route", http.MethodGet, "/nope", http.StatusNotFound, ""},
 	}
 
-	router := NewRouter()
+	router := NewRouter(slog.New(slog.DiscardHandler))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
@@ -38,6 +39,9 @@ func TestHealthz(t *testing.T) {
 			}
 			if tt.wantBody != "" && rec.Body.String() != tt.wantBody {
 				t.Fatalf("body = %q, want %q", rec.Body.String(), tt.wantBody)
+			}
+			if rec.Header().Get("X-Request-ID") == "" {
+				t.Fatal("missing X-Request-ID response header")
 			}
 		})
 	}
