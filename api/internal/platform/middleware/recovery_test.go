@@ -13,7 +13,6 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 )
 
-// logLines decodes every JSON log line in buf.
 func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 	t.Helper()
 	var out []map[string]any

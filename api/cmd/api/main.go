@@ -1,4 +1,3 @@
-// Command api runs the QueueTix HTTP API.
 package main
 
 import (
