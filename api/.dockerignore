@@ -1,0 +1,7 @@
+Dockerfile
+.dockerignore
+bin/
+tmp/
+*.exe
+*.out
+coverage.*
