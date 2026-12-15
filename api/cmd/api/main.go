@@ -14,7 +14,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
+	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
+	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 )
 
@@ -34,10 +36,33 @@ func main() {
 	log := logger.New(os.Stdout, level)
 	slog.SetDefault(log)
 
+	pool, err := database.NewPool(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		log.Error("postgres setup failed", "err", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	redisclient.UseLogger(log)
+	rdb, err := redisclient.New(cfg.RedisURL, cfg.RedisPassword)
+	if err != nil {
+		log.Error("redis setup failed", "err", err)
+		os.Exit(1)
+	}
+	defer func() { _ = rdb.Close() }()
+
 	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
+	router, err := server.NewRouter(log, cfg.TrustedProxies,
+		server.HealthCheck{Name: "postgres", Check: pool.Ping},
+		server.HealthCheck{Name: "redis", Check: redisclient.Ping(rdb)},
+	)
+	if err != nil {
+		log.Error("router setup failed", "err", err)
+		os.Exit(1)
+	}
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.NewRouter(log),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 	}

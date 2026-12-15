@@ -11,6 +11,7 @@ const (
 	CodeNotFound         = "not_found"
 	CodeMethodNotAllowed = "method_not_allowed"
 	CodeInternal         = "internal_error"
+	CodeUnavailable      = "unavailable"
 )
 
 type Error struct {

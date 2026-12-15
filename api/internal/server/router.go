@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -10,10 +11,12 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/middleware"
 )
 
-func NewRouter(log *slog.Logger) *gin.Engine {
+func NewRouter(log *slog.Logger, trustedProxies []string, checks ...HealthCheck) (*gin.Engine, error) {
 	r := gin.New()
 
-	_ = r.SetTrustedProxies(nil)
+	if err := r.SetTrustedProxies(trustedProxies); err != nil {
+		return nil, fmt.Errorf("set trusted proxies: %w", err)
+	}
 	r.HandleMethodNotAllowed = true
 
 	r.Use(middleware.RequestID(), middleware.AccessLog(log), middleware.Recovery(log))
@@ -25,11 +28,7 @@ func NewRouter(log *slog.Logger) *gin.Engine {
 		apierr.Respond(c, apierr.New(http.StatusMethodNotAllowed, apierr.CodeMethodNotAllowed, "method not allowed"))
 	})
 
-	r.GET("/healthz", healthz)
+	r.GET("/healthz", healthz(checks))
 
-	return r
-}
-
-func healthz(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	return r, nil
 }
