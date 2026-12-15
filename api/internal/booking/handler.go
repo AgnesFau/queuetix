@@ -22,6 +22,7 @@ func NewHandler(svc *Service) *Handler {
 
 func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc, checkout ...gin.HandlerFunc) {
 	r.POST("/orders", append(append([]gin.HandlerFunc{requireUser}, checkout...), h.create)...)
+	r.GET("/orders/:id", requireUser, h.get)
 }
 
 type orderResponse struct {
@@ -62,4 +63,49 @@ func (h *Handler) create(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, toResponse(order))
+}
+
+type detailResponse struct {
+	ID          string               `json:"id"`
+	Status      string               `json:"status"`
+	TotalAmount int64                `json:"total_amount"`
+	ExpiresAt   time.Time            `json:"expires_at"`
+	CreatedAt   time.Time            `json:"created_at"`
+	Event       eventResponse        `json:"event"`
+	Items       []detailItemResponse `json:"items"`
+}
+
+type eventResponse struct {
+	ID       string    `json:"id"`
+	Slug     string    `json:"slug"`
+	Name     string    `json:"name"`
+	Venue    string    `json:"venue"`
+	StartsAt time.Time `json:"starts_at"`
+}
+
+type detailItemResponse struct {
+	itemResponse
+	CategoryName string `json:"category_name"`
+}
+
+func toDetailResponse(d Detail) detailResponse {
+	out := detailResponse{
+		ID: d.ID, Status: d.Status, TotalAmount: d.TotalAmount,
+		ExpiresAt: d.ExpiresAt.UTC(), CreatedAt: d.CreatedAt.UTC(),
+		Event: eventResponse{ID: d.EventID, Slug: d.EventSlug, Name: d.EventName, Venue: d.EventVenue, StartsAt: d.StartsAt.UTC()},
+		Items: make([]detailItemResponse, len(d.Items)),
+	}
+	for i, item := range d.Items {
+		out.Items[i] = detailItemResponse{itemResponse: itemResponse(item.Item), CategoryName: item.CategoryName}
+	}
+	return out
+}
+
+func (h *Handler) get(c *gin.Context) {
+	d, err := h.svc.Get(c.Request.Context(), auth.CurrentUser(c).UserID, c.Param("id"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toDetailResponse(d))
 }

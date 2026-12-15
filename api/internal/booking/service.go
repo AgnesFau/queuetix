@@ -21,6 +21,7 @@ const (
 var (
 	errEventNotFound    = apierr.New(http.StatusNotFound, "event_not_found", "event not found")
 	errCategoryNotFound = apierr.New(http.StatusNotFound, "category_not_found", "ticket category not found")
+	errOrderNotFound    = apierr.New(http.StatusNotFound, "order_not_found", "order not found")
 	errSoldOut          = apierr.New(http.StatusConflict, "sold_out", "not enough tickets left")
 	errTicketLimit      = apierr.New(http.StatusConflict, "ticket_limit", "each account can buy at most 4 tickets per event")
 	errOrderPending     = apierr.New(http.StatusConflict, "order_pending", "finish or cancel your pending order for this event first")
@@ -107,6 +108,17 @@ func (s *Service) Create(ctx context.Context, userID, key string, in CreateInput
 		return Order{}, errOrderPending
 	}
 	return Order{}, err
+}
+
+func (s *Service) Get(ctx context.Context, userID, id string) (Detail, error) {
+	if !uuid.Valid(id) {
+		return Detail{}, errOrderNotFound
+	}
+	d, err := s.repo.OrderDetail(ctx, userID, id)
+	if errors.Is(err, errNotFound) {
+		return Detail{}, errOrderNotFound
+	}
+	return d, err
 }
 
 func (s *Service) releaseUnused(ctx context.Context, orderID string) {

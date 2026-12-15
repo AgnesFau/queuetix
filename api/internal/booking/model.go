@@ -19,6 +19,20 @@ type Order struct {
 	Items          []Item
 }
 
+type Detail struct {
+	Order
+	EventSlug  string
+	EventName  string
+	EventVenue string
+	StartsAt   time.Time
+	Items      []DetailItem
+}
+
+type DetailItem struct {
+	Item
+	CategoryName string
+}
+
 type Item struct {
 	CategoryID string
 	Quantity   int

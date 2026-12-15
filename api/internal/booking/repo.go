@@ -113,6 +113,60 @@ func (r *Repo) order(ctx context.Context, sql string, args ...any) (Order, error
 	return o, nil
 }
 
+func (r *Repo) OrderDetail(ctx context.Context, userID, id string) (Detail, error) {
+	details, err := r.details(ctx, `o.user_id = $1 AND o.id = $2`, userID, id)
+	if err != nil {
+		return Detail{}, err
+	}
+	if len(details) == 0 {
+		return Detail{}, errNotFound
+	}
+	return details[0], nil
+}
+
+func (r *Repo) details(ctx context.Context, where string, args ...any) ([]Detail, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT o.id::text, o.user_id::text, o.event_id::text, o.status, o.total_amount, o.expires_at, o.created_at,
+			e.slug, e.name, e.venue, e.starts_at
+		FROM orders o JOIN events e ON e.id = o.event_id WHERE `+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("select order details: %w", err)
+	}
+	details, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Detail, error) {
+		var d Detail
+		err := row.Scan(&d.ID, &d.UserID, &d.EventID, &d.Status, &d.TotalAmount, &d.ExpiresAt, &d.CreatedAt,
+			&d.EventSlug, &d.EventName, &d.EventVenue, &d.StartsAt)
+		return d, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan order details: %w", err)
+	}
+
+	index := make(map[string]int, len(details))
+	ids := make([]string, len(details))
+	for i, d := range details {
+		index[d.ID], ids[i] = i, d.ID
+	}
+	rows, err = r.pool.Query(ctx,
+		`SELECT i.order_id::text, i.category_id::text, c.name, i.quantity, i.unit_price
+		FROM order_items i JOIN ticket_categories c ON c.id = i.category_id
+		WHERE i.order_id = ANY($1::uuid[]) ORDER BY i.unit_price DESC, i.category_id`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("select order detail items: %w", err)
+	}
+	var orderID string
+	var item DetailItem
+	_, err = pgx.ForEachRow(rows, []any{&orderID, &item.CategoryID, &item.CategoryName, &item.Quantity, &item.UnitPrice}, func() error {
+		d := &details[index[orderID]]
+		d.Items = append(d.Items, item)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("scan order detail items: %w", err)
+	}
+	return details, nil
+}
+
 func scanOrder(row pgx.Row) (Order, error) {
 	var o Order
 	err := row.Scan(&o.ID, &o.UserID, &o.EventID, &o.Status, &o.TotalAmount, &o.ExpiresAt, &o.IdempotencyKey, &o.CreatedAt)
