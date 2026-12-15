@@ -3,9 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -17,14 +19,29 @@ const (
 	maxNameLen  = 100
 )
 
-var errEmailTaken = apierr.New(http.StatusConflict, "email_taken", "email is already registered")
+var (
+	errEmailTaken         = apierr.New(http.StatusConflict, "email_taken", "email is already registered")
+	errInvalidCredentials = apierr.New(http.StatusUnauthorized, "invalid_credentials", "email or password is incorrect")
+)
 
 type Service struct {
-	repo *Repo
+	repo      *Repo
+	tokens    *TokenIssuer
+	dummyHash string
 }
 
-func NewService(repo *Repo) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repo, tokens *TokenIssuer) (*Service, error) {
+	dummy, err := HashPassword(newRefreshToken())
+	if err != nil {
+		return nil, err
+	}
+	return &Service{repo: repo, tokens: tokens, dummyHash: dummy}, nil
+}
+
+type Session struct {
+	User         User
+	AccessToken  string
+	RefreshToken string
 }
 
 type RegisterInput struct {
@@ -55,6 +72,57 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (User, error) 
 		return User{}, errEmailTaken
 	}
 	return user, err
+}
+
+type LoginInput struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
+	user, err := s.repo.UserByEmail(ctx, loginEmail(in.Email))
+	if err != nil && !errors.Is(err, errUserNotFound) {
+		return Session{}, err
+	}
+
+	hash := s.dummyHash
+	hasPassword := err == nil && user.PasswordHash != nil
+	if hasPassword {
+		hash = *user.PasswordHash
+	}
+	err = VerifyPassword(hash, in.Password)
+	if errors.Is(err, ErrPasswordMismatch) || (err == nil && !hasPassword) {
+		return Session{}, errInvalidCredentials
+	}
+	if err != nil {
+		return Session{}, err
+	}
+
+	refresh := newRefreshToken()
+	err = s.repo.CreatePasswordSession(ctx, user.ID, hash, hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL))
+	if errors.Is(err, errUserChanged) {
+		return Session{}, errInvalidCredentials
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(user, refresh)
+}
+
+func (s *Service) newSession(user User, refresh string) (Session, error) {
+	access, err := s.tokens.Issue(user.ID, user.Role)
+	if err != nil {
+		return Session{}, fmt.Errorf("issue access token: %w", err)
+	}
+	return Session{User: user, AccessToken: access, RefreshToken: refresh}, nil
+}
+
+func loginEmail(raw string) string {
+	email, err := normalizeEmail(raw)
+	if err != nil {
+		return ""
+	}
+	return email
 }
 
 func normalizeEmail(raw string) (string, error) {

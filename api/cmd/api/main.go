@@ -61,7 +61,12 @@ func main() {
 		log.Error("router setup failed", "err", err)
 		os.Exit(1)
 	}
-	auth.NewHandler(auth.NewService(auth.NewRepo(pool))).Routes(router)
+	authService, err := auth.NewService(auth.NewRepo(pool), auth.NewTokenIssuer(cfg.JWTSecret))
+	if err != nil {
+		log.Error("auth setup failed", "err", err)
+		os.Exit(1)
+	}
+	auth.NewHandler(authService).Routes(router)
 
 	srv := &http.Server{
 		Addr:              addr,

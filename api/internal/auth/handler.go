@@ -20,6 +20,7 @@ func NewHandler(svc *Service) *Handler {
 
 func (h *Handler) Routes(r gin.IRouter) {
 	r.POST("/auth/register", h.register)
+	r.POST("/auth/login", h.login)
 }
 
 type userResponse struct {
@@ -44,6 +45,20 @@ func (h *Handler) register(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, toResponse(user))
+}
+
+func (h *Handler) login(c *gin.Context) {
+	var in LoginInput
+	if !bindJSON(c, &in) {
+		return
+	}
+	session, err := h.svc.Login(c.Request.Context(), in)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	setSessionCookies(c, session)
+	c.JSON(http.StatusOK, toResponse(session.User))
 }
 
 func bindJSON(c *gin.Context, dst any) bool {

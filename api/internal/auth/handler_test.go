@@ -34,7 +34,11 @@ func newTestAPI(t *testing.T) *testAPI {
 	if err != nil {
 		t.Fatal(err)
 	}
-	NewHandler(NewService(NewRepo(pool))).Routes(router)
+	svc, err := NewService(NewRepo(pool), NewTokenIssuer(testSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	NewHandler(svc).Routes(router)
 	return &testAPI{pool: pool, router: router}
 }
 

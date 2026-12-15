@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,7 +18,11 @@ const (
 
 const uniqueViolation = "23505"
 
-var errDuplicateUser = errors.New("user already exists")
+var (
+	errDuplicateUser = errors.New("user already exists")
+	errUserNotFound  = errors.New("user not found")
+	errUserChanged   = errors.New("user credentials changed")
+)
 
 type User struct {
 	ID           string
@@ -49,6 +54,34 @@ func (r *Repo) CreateUser(ctx context.Context, email, name, passwordHash string)
 		return User{}, fmt.Errorf("insert user: %w", err)
 	}
 	return user, nil
+}
+
+func (r *Repo) UserByEmail(ctx context.Context, email string) (User, error) {
+	user, err := scanUser(r.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1`, email))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, errUserNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("select user by email: %w", err)
+	}
+	return user, nil
+}
+
+func (r *Repo) CreatePasswordSession(ctx context.Context, userID, passwordHash, tokenHash string, expiresAt time.Time) error {
+	tag, err := r.pool.Exec(ctx,
+		`WITH owner AS (
+			SELECT id FROM users WHERE id = $1 AND password_hash = $2 FOR SHARE
+		)
+		INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+		SELECT id, $3, $4 FROM owner`,
+		userID, passwordHash, tokenHash, expiresAt)
+	if err != nil {
+		return fmt.Errorf("insert refresh token: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errUserChanged
+	}
+	return nil
 }
 
 func scanUser(row pgx.Row) (User, error) {
