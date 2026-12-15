@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/messages";
 import { useLoad } from "@/lib/use-load";
 
 import { EventForm } from "../../event-form";
+import { CategoryManager } from "./category-manager";
 
 export function EventEditor() {
   const { id } = useParams<{ id: string }>();
@@ -49,6 +50,7 @@ export function EventEditor() {
           await reload();
         }}
       />
+      <CategoryManager event={event} onChange={reload} />
     </>
   );
 }

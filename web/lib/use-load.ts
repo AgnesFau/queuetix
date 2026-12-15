@@ -22,12 +22,14 @@ export function useLoad<T>(load: () => Promise<T>) {
     }
   }, [load]);
 
+  const cancel = useCallback(() => {
+    latest.current++;
+  }, []);
+
   useEffect(() => {
     void reload();
-    return () => {
-      latest.current++;
-    };
-  }, [reload]);
+    return cancel;
+  }, [reload, cancel]);
 
   return { ...state, reload };
 }

@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { CategoryPayload } from "@/lib/category-form";
 import type { EventPayload } from "@/lib/event-form";
 
 export type AdminCategory = { id: string; name: string; price: number; quota: number; sold: number };
@@ -37,4 +38,16 @@ export function createEvent(payload: EventPayload): Promise<AdminEvent> {
 
 export function updateEvent(id: string, payload: EventPayload): Promise<AdminEvent> {
   return api(`/admin/events/${id}`, { method: "PATCH", body: payload });
+}
+
+export function createCategory(eventId: string, payload: CategoryPayload): Promise<AdminCategory> {
+  return api(`/admin/events/${eventId}/categories`, { method: "POST", body: payload });
+}
+
+export function updateCategory(id: string, payload: CategoryPayload): Promise<AdminCategory> {
+  return api(`/admin/categories/${id}`, { method: "PATCH", body: payload });
+}
+
+export function deleteCategory(id: string): Promise<void> {
+  return api(`/admin/categories/${id}`, { method: "DELETE" });
 }
