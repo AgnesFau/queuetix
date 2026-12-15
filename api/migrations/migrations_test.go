@@ -107,3 +107,17 @@ func TestRefreshTokensConstraints(t *testing.T) {
 			{"deleting the user removes tokens", `DELETE FROM users`, ""},
 		})
 }
+
+const insertEvent = `INSERT INTO events (id, slug, name, venue, starts_at, sale_opens_at, sale_closes_at)
+	VALUES ('00000000-0000-7000-8000-00000000000e', 'e1', 'E', 'V', now() + interval '3 days', now(), now() + interval '2 days')`
+
+func TestEventsConstraints(t *testing.T) {
+	runConstraintCases(t, insertEvent, []constraintCase{
+		{"publish", `UPDATE events SET status = 'PUBLISHED'`, ""},
+		{"duplicate slug", `INSERT INTO events (slug, name, venue, starts_at, sale_opens_at, sale_closes_at) SELECT slug, name, venue, starts_at, sale_opens_at, sale_closes_at FROM events`, uniqueViolation},
+		{"unknown status", `UPDATE events SET status = 'OPEN'`, checkViolation},
+		{"zero admission rate", `UPDATE events SET admission_rate = 0`, checkViolation},
+		{"sale closes before it opens", `UPDATE events SET sale_closes_at = sale_opens_at`, checkViolation},
+		{"sale closes after the show starts", `UPDATE events SET sale_closes_at = starts_at + interval '1 second'`, checkViolation},
+	})
+}
