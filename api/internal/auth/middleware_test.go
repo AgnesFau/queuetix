@@ -65,3 +65,25 @@ func TestRequireUser(t *testing.T) {
 		})
 	}
 }
+
+func TestRequireAdmin(t *testing.T) {
+	now := time.Now()
+	tests := []struct {
+		name       string
+		cookie     *http.Cookie
+		wantStatus int
+	}{
+		{"admin", accessCookie(t, testSecret, RoleAdmin, now), http.StatusOK},
+		{"user", accessCookie(t, testSecret, RoleUser, now), http.StatusForbidden},
+		{"unknown role", accessCookie(t, testSecret, "", now), http.StatusForbidden},
+		{"anonymous", nil, http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := serve([]gin.HandlerFunc{RequireUser(NewTokenIssuer(testSecret)), RequireAdmin()}, tt.cookie)
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+		})
+	}
+}

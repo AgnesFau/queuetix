@@ -11,7 +11,10 @@ import (
 
 const identityKey = "auth.identity"
 
-var errUnauthorized = apierr.New(http.StatusUnauthorized, "unauthorized", "login required")
+var (
+	errUnauthorized = apierr.New(http.StatusUnauthorized, "unauthorized", "login required")
+	errForbidden    = apierr.New(http.StatusForbidden, "forbidden", "you do not have access to this resource")
+)
 
 type Identity struct {
 	UserID string
@@ -31,6 +34,16 @@ func RequireUser(tokens *TokenIssuer) gin.HandlerFunc {
 			return
 		}
 		c.Set(identityKey, Identity{UserID: claims.UserID, Role: claims.Role})
+		c.Next()
+	}
+}
+
+func RequireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if CurrentUser(c).Role != RoleAdmin {
+			apierr.Respond(c, errForbidden)
+			return
+		}
 		c.Next()
 	}
 }
