@@ -27,7 +27,18 @@ type testAPI struct {
 	router *gin.Engine
 }
 
+var testGoogle = GoogleConfig{
+	ClientID:     "client-1",
+	ClientSecret: "secret-1",
+	RedirectURL:  "http://localhost:8000/api/auth/google/callback",
+}
+
 func newTestAPI(t *testing.T) *testAPI {
+	t.Helper()
+	return newTestAPIWithGoogle(t, testGoogle)
+}
+
+func newTestAPIWithGoogle(t *testing.T, google GoogleConfig) *testAPI {
 	t.Helper()
 	pool := testdb.New(t)
 	router, err := server.NewRouter(slog.New(slog.DiscardHandler), nil)
@@ -38,7 +49,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	if err != nil {
 		t.Fatal(err)
 	}
-	NewHandler(svc).Routes(router)
+	NewHandler(svc, NewGoogle(google)).Routes(router)
 	return &testAPI{pool: pool, router: router}
 }
 

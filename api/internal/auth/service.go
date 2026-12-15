@@ -31,7 +31,7 @@ type Service struct {
 }
 
 func NewService(repo *Repo, tokens *TokenIssuer) (*Service, error) {
-	dummy, err := HashPassword(newRefreshToken())
+	dummy, err := HashPassword(randomToken())
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
 		return Session{}, err
 	}
 
-	refresh := newRefreshToken()
+	refresh := randomToken()
 	err = s.repo.CreatePasswordSession(ctx, user.ID, hash, hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL))
 	if errors.Is(err, errUserChanged) {
 		return Session{}, errInvalidCredentials
@@ -110,7 +110,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
 }
 
 func (s *Service) Refresh(ctx context.Context, token string) (Session, error) {
-	refresh := newRefreshToken()
+	refresh := randomToken()
 	user, err := s.repo.RotateRefreshToken(ctx, hashRefreshToken(token), hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL))
 	if errors.Is(err, errTokenRejected) {
 		return Session{}, errUnauthorized

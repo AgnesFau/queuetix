@@ -11,11 +11,12 @@ import (
 const maxBodyBytes = 16 << 10
 
 type Handler struct {
-	svc *Service
+	svc    *Service
+	google *Google
 }
 
-func NewHandler(svc *Service) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc *Service, google *Google) *Handler {
+	return &Handler{svc: svc, google: google}
 }
 
 func (h *Handler) Routes(r gin.IRouter) {
@@ -23,6 +24,7 @@ func (h *Handler) Routes(r gin.IRouter) {
 	r.POST("/auth/login", h.login)
 	r.POST("/auth/refresh", h.refresh)
 	r.POST("/auth/logout", h.logout)
+	r.GET("/auth/google", h.googleRedirect)
 	r.GET("/me", RequireUser(h.svc.tokens), h.me)
 }
 

@@ -66,7 +66,15 @@ func main() {
 		log.Error("auth setup failed", "err", err)
 		os.Exit(1)
 	}
-	auth.NewHandler(authService).Routes(router)
+	google := auth.NewGoogle(auth.GoogleConfig{
+		ClientID:     cfg.GoogleClientID,
+		ClientSecret: cfg.GoogleClientSecret,
+		RedirectURL:  cfg.GoogleRedirectURL,
+	})
+	if google == nil {
+		log.Warn("google login is disabled, GOOGLE_CLIENT_ID is not set")
+	}
+	auth.NewHandler(authService, google).Routes(router)
 
 	srv := &http.Server{
 		Addr:              addr,
