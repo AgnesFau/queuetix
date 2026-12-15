@@ -125,6 +125,18 @@ func (r *Repo) ListEvents(ctx context.Context) ([]Event, error) {
 	return events, nil
 }
 
+func (r *Repo) PublishedEvents(ctx context.Context) ([]Event, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+eventColumns+` FROM events WHERE status = 'PUBLISHED' ORDER BY starts_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("select published events: %w", err)
+	}
+	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) { return scanEvent(row) })
+	if err != nil {
+		return nil, fmt.Errorf("scan published events: %w", err)
+	}
+	return events, nil
+}
+
 func (r *Repo) CreateCategory(ctx context.Context, c Category, check func(e Event) error) (Category, error) {
 	var created Category
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {

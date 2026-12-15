@@ -121,6 +121,10 @@ func (s *Service) Publish(ctx context.Context, id string) (Event, error) {
 	return e, err
 }
 
+func (s *Service) Published(ctx context.Context) ([]Event, error) {
+	return s.repo.PublishedEvents(ctx)
+}
+
 func set[T any](dst *T, src *T) {
 	if src != nil {
 		*dst = *src

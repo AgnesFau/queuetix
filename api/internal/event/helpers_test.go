@@ -41,6 +41,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	tokens := auth.NewTokenIssuer("0123456789abcdef0123456789abcdef")
 	svc := NewService(NewRepo(pool))
 	h := NewHandler(svc)
+	h.PublicRoutes(router)
 	h.AdminRoutes(router.Group("/admin", auth.RequireUser(tokens), auth.RequireAdmin()))
 	return &testAPI{t: t, pool: pool, svc: svc, router: router, tokens: tokens}
 }

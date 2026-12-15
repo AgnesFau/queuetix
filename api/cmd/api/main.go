@@ -79,6 +79,7 @@ func main() {
 	auth.NewHandler(authService, google).Routes(router)
 
 	events := event.NewHandler(event.NewService(event.NewRepo(pool)))
+	events.PublicRoutes(router)
 	events.AdminRoutes(router.Group("/admin", auth.RequireUser(tokens), auth.RequireAdmin()))
 
 	srv := &http.Server{
