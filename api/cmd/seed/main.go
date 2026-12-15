@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
+	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 )
@@ -19,12 +20,13 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 1 || args[0] != "admin" {
-		return fmt.Errorf("usage: seed admin")
+	commands := map[string]func(context.Context) error{"admin": seedAdmin, "events": seedEvents}
+	if len(args) != 1 || commands[args[0]] == nil {
+		return fmt.Errorf("usage: seed admin|events")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return seedAdmin(ctx)
+	return commands[args[0]](ctx)
 }
 
 func seedAdmin(ctx context.Context) error {
@@ -47,5 +49,26 @@ func seedAdmin(ctx context.Context) error {
 		return err
 	}
 	fmt.Printf("admin ready: %s\n", user.Email)
+	return nil
+}
+
+func seedEvents(ctx context.Context) error {
+	cfg, err := config.LoadSeedEvents()
+	if err != nil {
+		return err
+	}
+	pool, err := database.NewPool(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	events, err := event.NewService(event.NewRepo(pool)).SeedDemo(ctx, time.Now())
+	if err != nil {
+		return err
+	}
+	for _, e := range events {
+		fmt.Printf("event ready: %s (sale opens %s)\n", e.Slug, e.SaleOpensAt.Format(time.RFC3339))
+	}
 	return nil
 }

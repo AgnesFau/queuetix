@@ -129,8 +129,8 @@ func (s *Service) PublishedBySlug(ctx context.Context, slug string) (Event, erro
 	if !validSlug(slug) {
 		return Event{}, errEventNotFound
 	}
-	e, err := s.repo.PublishedEventBySlug(ctx, slug)
-	if errors.Is(err, errNotFound) {
+	e, err := s.repo.EventBySlug(ctx, slug)
+	if errors.Is(err, errNotFound) || (err == nil && e.Status != StatusPublished) {
 		return Event{}, errEventNotFound
 	}
 	return e, err

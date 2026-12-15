@@ -137,8 +137,8 @@ func (r *Repo) PublishedEvents(ctx context.Context) ([]Event, error) {
 	return events, nil
 }
 
-func (r *Repo) PublishedEventBySlug(ctx context.Context, slug string) (Event, error) {
-	e, err := scanEvent(r.pool.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE slug = $1 AND status = 'PUBLISHED'`, slug))
+func (r *Repo) EventBySlug(ctx context.Context, slug string) (Event, error) {
+	e, err := scanEvent(r.pool.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE slug = $1`, slug))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Event{}, errNotFound
 	}
