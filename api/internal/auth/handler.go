@@ -22,6 +22,7 @@ func (h *Handler) Routes(r gin.IRouter) {
 	r.POST("/auth/register", h.register)
 	r.POST("/auth/login", h.login)
 	r.POST("/auth/refresh", h.refresh)
+	r.POST("/auth/logout", h.logout)
 }
 
 type userResponse struct {
@@ -75,6 +76,17 @@ func (h *Handler) refresh(c *gin.Context) {
 	}
 	setSessionCookies(c, session)
 	c.JSON(http.StatusOK, toResponse(session.User))
+}
+
+func (h *Handler) logout(c *gin.Context) {
+	if token, err := c.Cookie(RefreshCookie); err == nil {
+		if err := h.svc.Logout(c.Request.Context(), token); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+	}
+	clearSessionCookies(c)
+	c.Status(http.StatusNoContent)
 }
 
 func bindJSON(c *gin.Context, dst any) bool {
