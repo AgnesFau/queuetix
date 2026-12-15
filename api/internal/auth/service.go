@@ -31,7 +31,7 @@ type Service struct {
 }
 
 func NewService(repo *Repo, tokens *TokenIssuer) (*Service, error) {
-	dummy, err := HashPassword(newRefreshToken())
+	dummy, err := HashPassword(randomToken())
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
 		return Session{}, err
 	}
 
-	refresh := newRefreshToken()
+	refresh := randomToken()
 	err = s.repo.CreatePasswordSession(ctx, user.ID, hash, hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL))
 	if errors.Is(err, errUserChanged) {
 		return Session{}, errInvalidCredentials
@@ -107,6 +107,66 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
 		return Session{}, err
 	}
 	return s.newSession(user, refresh)
+}
+
+func (s *Service) LoginWithGoogle(ctx context.Context, profile GoogleProfile) (Session, error) {
+	email, err := normalizeEmail(profile.Email)
+	if err != nil {
+		return Session{}, err
+	}
+	profile.Email = email
+	profile.Name = googleName(profile)
+
+	refresh := randomToken()
+	hash, expiresAt := hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL)
+	user, err := s.repo.CreateGoogleSession(ctx, profile, hash, expiresAt)
+	if errors.Is(err, errDuplicateUser) {
+		user, err = s.repo.CreateGoogleSession(ctx, profile, hash, expiresAt)
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(user, refresh)
+}
+
+func googleName(profile GoogleProfile) string {
+	name := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, profile.Name))
+	if name == "" {
+		name, _, _ = strings.Cut(profile.Email, "@")
+	}
+	if runes := []rune(name); len(runes) > maxNameLen {
+		name = strings.TrimSpace(string(runes[:maxNameLen]))
+	}
+	return name
+}
+
+func (s *Service) Refresh(ctx context.Context, token string) (Session, error) {
+	refresh := randomToken()
+	user, err := s.repo.RotateRefreshToken(ctx, hashRefreshToken(token), hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL))
+	if errors.Is(err, errTokenRejected) {
+		return Session{}, errUnauthorized
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(user, refresh)
+}
+
+func (s *Service) Logout(ctx context.Context, token string) error {
+	return s.repo.RevokeRefreshToken(ctx, hashRefreshToken(token))
+}
+
+func (s *Service) Profile(ctx context.Context, userID string) (User, error) {
+	user, err := s.repo.UserByID(ctx, userID)
+	if errors.Is(err, errUserNotFound) {
+		return User{}, errUnauthorized
+	}
+	return user, err
 }
 
 func (s *Service) newSession(user User, refresh string) (Session, error) {

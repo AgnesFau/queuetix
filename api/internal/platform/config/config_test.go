@@ -77,6 +77,16 @@ func TestLoad(t *testing.T) {
 			wantErrs: []string{`TRUSTED_PROXIES: "nginx" is invalid`},
 		},
 		{
+			name: "google configured",
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "GOOGLE_REDIRECT_URL": "http://localhost/cb"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, GoogleClientID: "id", GoogleClientSecret: "secret", GoogleRedirectURL: "http://localhost/cb"},
+		},
+		{
+			name:     "google half configured",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "GOOGLE_CLIENT_ID": "id"},
+			wantErrs: []string{"GOOGLE_CLIENT_SECRET is required", "GOOGLE_REDIRECT_URL is required"},
+		},
+		{
 			name:     "JWT_SECRET too short",
 			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": "short"},
 			wantErrs: []string{"JWT_SECRET is too short"},

@@ -20,6 +20,11 @@ func setSessionCookies(c *gin.Context, s Session) {
 	setCookie(c, RefreshCookie, s.RefreshToken, refreshCookiePath, RefreshTokenTTL)
 }
 
+func clearSessionCookies(c *gin.Context) {
+	setCookie(c, AccessCookie, "", accessCookiePath, -time.Second)
+	setCookie(c, RefreshCookie, "", refreshCookiePath, -time.Second)
+}
+
 func setCookie(c *gin.Context, name, value, path string, ttl time.Duration) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     name,

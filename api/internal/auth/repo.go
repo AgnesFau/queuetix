@@ -19,9 +19,12 @@ const (
 const uniqueViolation = "23505"
 
 var (
-	errDuplicateUser = errors.New("user already exists")
-	errUserNotFound  = errors.New("user not found")
-	errUserChanged   = errors.New("user credentials changed")
+	errDuplicateUser    = errors.New("user already exists")
+	errUserNotFound     = errors.New("user not found")
+	errUserChanged      = errors.New("user credentials changed")
+	errTokenRejected    = errors.New("refresh token rejected")
+	errGoogleUnverified = errors.New("google email is not verified")
+	errGoogleConflict   = errors.New("email is linked to another google account")
 )
 
 type User struct {
@@ -67,6 +70,17 @@ func (r *Repo) UserByEmail(ctx context.Context, email string) (User, error) {
 	return user, nil
 }
 
+func (r *Repo) UserByID(ctx context.Context, id string) (User, error) {
+	user, err := scanUser(r.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, errUserNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("select user by id: %w", err)
+	}
+	return user, nil
+}
+
 func (r *Repo) CreatePasswordSession(ctx context.Context, userID, passwordHash, tokenHash string, expiresAt time.Time) error {
 	tag, err := r.pool.Exec(ctx,
 		`WITH owner AS (
@@ -80,6 +94,116 @@ func (r *Repo) CreatePasswordSession(ctx context.Context, userID, passwordHash, 
 	}
 	if tag.RowsAffected() == 0 {
 		return errUserChanged
+	}
+	return nil
+}
+
+func (r *Repo) RotateRefreshToken(ctx context.Context, oldHash, newHash string, expiresAt time.Time) (User, error) {
+	var user User
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var err error
+		user, err = scanUser(tx.QueryRow(ctx,
+			`SELECT `+userColumns+` FROM users
+			WHERE id = (SELECT user_id FROM refresh_tokens WHERE token_hash = $1)
+			FOR SHARE`, oldHash))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errTokenRejected
+		}
+		if err != nil {
+			return fmt.Errorf("lock token owner: %w", err)
+		}
+
+		tag, err := tx.Exec(ctx,
+			`UPDATE refresh_tokens SET revoked_at = now()
+			WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`, oldHash)
+		if err != nil {
+			return fmt.Errorf("revoke refresh token: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return errTokenRejected
+		}
+
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+			user.ID, newHash, expiresAt); err != nil {
+			return fmt.Errorf("insert refresh token: %w", err)
+		}
+		return nil
+	})
+	return user, err
+}
+
+func (r *Repo) CreateGoogleSession(ctx context.Context, profile GoogleProfile, tokenHash string, expiresAt time.Time) (User, error) {
+	var user User
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var err error
+		user, err = findOrLinkGoogleUser(ctx, tx, profile)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+			user.ID, tokenHash, expiresAt); err != nil {
+			return fmt.Errorf("insert refresh token: %w", err)
+		}
+		return nil
+	})
+	return user, err
+}
+
+func findOrLinkGoogleUser(ctx context.Context, tx pgx.Tx, profile GoogleProfile) (User, error) {
+	user, err := scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE google_sub = $1`, profile.Sub))
+	if err == nil {
+		return user, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return User{}, fmt.Errorf("select user by google_sub: %w", err)
+	}
+	if !profile.EmailVerified {
+		return User{}, errGoogleUnverified
+	}
+
+	user, err = scanUser(tx.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1 FOR UPDATE`, profile.Email))
+	if errors.Is(err, pgx.ErrNoRows) {
+		user, err = scanUser(tx.QueryRow(ctx,
+			`INSERT INTO users (email, name, google_sub) VALUES ($1, $2, $3) RETURNING `+userColumns,
+			profile.Email, profile.Name, profile.Sub))
+		if isUniqueViolation(err) {
+			return User{}, errDuplicateUser
+		}
+		if err != nil {
+			return User{}, fmt.Errorf("insert google user: %w", err)
+		}
+		return user, nil
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("select user by email: %w", err)
+	}
+	if user.GoogleSub != nil {
+		if *user.GoogleSub != profile.Sub {
+			return User{}, errGoogleConflict
+		}
+		return user, nil
+	}
+
+	user, err = scanUser(tx.QueryRow(ctx,
+		`UPDATE users SET google_sub = $2, password_hash = NULL WHERE id = $1 RETURNING `+userColumns,
+		user.ID, profile.Sub))
+	if err != nil {
+		return User{}, fmt.Errorf("link google account: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, user.ID); err != nil {
+		return User{}, fmt.Errorf("revoke sessions: %w", err)
+	}
+	return user, nil
+}
+
+func (r *Repo) RevokeRefreshToken(ctx context.Context, tokenHash string) error {
+	_, err := r.pool.Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL`, tokenHash)
+	if err != nil {
+		return fmt.Errorf("revoke refresh token: %w", err)
 	}
 	return nil
 }

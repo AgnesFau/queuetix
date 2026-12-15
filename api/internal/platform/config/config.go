@@ -16,13 +16,16 @@ const (
 const minSecretLen = 32
 
 type Config struct {
-	AppEnv         string
-	HTTPPort       int
-	DatabaseURL    string
-	RedisURL       string
-	RedisPassword  string
-	TrustedProxies []string
-	JWTSecret      string
+	AppEnv             string
+	HTTPPort           int
+	DatabaseURL        string
+	RedisURL           string
+	RedisPassword      string
+	TrustedProxies     []string
+	JWTSecret          string
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURL  string
 }
 
 func Load() (Config, error) {
@@ -40,6 +43,12 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		RedisPassword:  r.get("REDIS_PASSWORD"),
 		TrustedProxies: r.prefixes("TRUSTED_PROXIES"),
 		JWTSecret:      r.secret("JWT_SECRET"),
+	}
+
+	if r.get("GOOGLE_CLIENT_ID") != "" || r.get("GOOGLE_CLIENT_SECRET") != "" {
+		cfg.GoogleClientID = r.required("GOOGLE_CLIENT_ID")
+		cfg.GoogleClientSecret = r.required("GOOGLE_CLIENT_SECRET")
+		cfg.GoogleRedirectURL = r.required("GOOGLE_REDIRECT_URL")
 	}
 
 	if len(r.errs) > 0 {

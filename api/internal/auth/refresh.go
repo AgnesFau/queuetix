@@ -9,7 +9,7 @@ import (
 
 const RefreshTokenTTL = 7 * 24 * time.Hour
 
-func newRefreshToken() string {
+func randomToken() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	return b64(b)
