@@ -123,3 +123,18 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadSeedAdmin(t *testing.T) {
+	got, err := loadSeedAdmin(envFrom(map[string]string{"DATABASE_URL": testDB, "ADMIN_EMAIL": "a@x.test", "ADMIN_PASSWORD": "password1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (SeedAdmin{DatabaseURL: testDB, Email: "a@x.test", Password: "password1", Name: "Admin"}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	_, err = loadSeedAdmin(envFrom(nil))
+	if err == nil || !strings.Contains(err.Error(), "ADMIN_EMAIL is required") || !strings.Contains(err.Error(), "ADMIN_PASSWORD is required") {
+		t.Fatalf("err = %v", err)
+	}
+}

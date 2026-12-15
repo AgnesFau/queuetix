@@ -11,7 +11,7 @@ ifneq ($(OS),Windows_NT)
 MIGRATE_NEW_USER := --user $(shell id -u):$(shell id -g)
 endif
 
-.PHONY: up down migrate-up migrate-down migrate-new test test-api test-web lint lint-api lint-web
+.PHONY: up down migrate-up migrate-down migrate-new seed-admin test test-api test-web lint lint-api lint-web
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -28,6 +28,9 @@ migrate-down:
 migrate-new:
 	$(if $(strip $(name)),,$(error usage: make migrate-new name=<name>))
 	$(COMPOSE) run --rm --no-deps $(MIGRATE_NEW_USER) migrate create -ext sql -dir /migrations -seq -digits 4 $(name)
+
+seed-admin:
+	$(COMPOSE) run --rm --build seed admin
 
 test: test-api test-web
 

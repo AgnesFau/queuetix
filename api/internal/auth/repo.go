@@ -59,6 +59,28 @@ func (r *Repo) CreateUser(ctx context.Context, email, name, passwordHash string)
 	return user, nil
 }
 
+func (r *Repo) UpsertAdmin(ctx context.Context, email, name, passwordHash string) (User, error) {
+	var user User
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var err error
+		user, err = scanUser(tx.QueryRow(ctx,
+			`INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, 'admin')
+			ON CONFLICT (email) DO UPDATE
+			SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash, role = 'admin'
+			RETURNING `+userColumns,
+			email, name, passwordHash))
+		if err != nil {
+			return fmt.Errorf("upsert admin: %w", err)
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, user.ID); err != nil {
+			return fmt.Errorf("revoke sessions: %w", err)
+		}
+		return nil
+	})
+	return user, err
+}
+
 func (r *Repo) UserByEmail(ctx context.Context, email string) (User, error) {
 	user, err := scanUser(r.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1`, email))
 	if errors.Is(err, pgx.ErrNoRows) {
