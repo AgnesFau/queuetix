@@ -24,6 +24,7 @@ func (h *Handler) AdminRoutes(r gin.IRouter) {
 	r.POST("/events", h.create)
 	r.PATCH("/events/:id", h.update)
 	r.POST("/events/:id/categories", h.createCategory)
+	r.PATCH("/categories/:id", h.updateCategory)
 }
 
 type adminEventResponse struct {

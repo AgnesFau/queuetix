@@ -25,3 +25,20 @@ func (h *Handler) createCategory(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, toAdminCategory(created))
 }
+
+func (h *Handler) updateCategory(c *gin.Context) {
+	id, ok := pathID(c, "id", errCategoryNotFound)
+	if !ok {
+		return
+	}
+	var in UpdateCategoryInput
+	if !request.BindJSON(c, &in) {
+		return
+	}
+	updated, err := h.svc.UpdateCategory(c.Request.Context(), id, in)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toAdminCategory(updated))
+}

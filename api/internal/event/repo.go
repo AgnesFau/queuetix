@@ -120,6 +120,50 @@ func (r *Repo) CreateCategory(ctx context.Context, c Category, check func(e Even
 	return created, err
 }
 
+func (r *Repo) UpdateCategory(ctx context.Context, id string, change func(e Event, c *Category) error) (Category, error) {
+	var updated Category
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		e, c, err := lockCategory(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := change(e, &c); err != nil {
+			return err
+		}
+		updated, err = scanCategory(tx.QueryRow(ctx,
+			`UPDATE ticket_categories SET name = $2, price = $3, quota = $4 WHERE id = $1 RETURNING `+categoryColumns,
+			c.ID, c.Name, c.Price, c.Quota))
+		if err != nil {
+			return fmt.Errorf("update category: %w", err)
+		}
+		return nil
+	})
+	return updated, err
+}
+
+func lockCategory(ctx context.Context, tx pgx.Tx, id string) (Event, Category, error) {
+	var eventID string
+	err := tx.QueryRow(ctx, `SELECT event_id::text FROM ticket_categories WHERE id = $1`, id).Scan(&eventID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Event{}, Category{}, errNotFound
+	}
+	if err != nil {
+		return Event{}, Category{}, fmt.Errorf("select category event: %w", err)
+	}
+	e, err := lockEvent(ctx, tx, eventID)
+	if err != nil {
+		return Event{}, Category{}, err
+	}
+	c, err := scanCategory(tx.QueryRow(ctx, `SELECT `+categoryColumns+` FROM ticket_categories WHERE id = $1 FOR UPDATE`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Event{}, Category{}, errNotFound
+	}
+	if err != nil {
+		return Event{}, Category{}, fmt.Errorf("lock category: %w", err)
+	}
+	return e, c, nil
+}
+
 func (r *Repo) categories(ctx context.Context, eventIDs []string) (map[string][]Category, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT `+categoryColumns+` FROM ticket_categories WHERE event_id = ANY($1::uuid[]) ORDER BY price DESC, created_at, id`, eventIDs)

@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
 	"github.com/AgnesFau/queuetix/api/internal/platform/request"
@@ -12,6 +13,11 @@ const (
 	maxCategoryNameLen = 60
 	maxPrice           = 1_000_000_000
 	maxQuota           = 1_000_000
+)
+
+var (
+	errCategoryNotFound = apierr.New(http.StatusNotFound, "category_not_found", "ticket category not found")
+	errQuotaBelowSold   = apierr.New(http.StatusConflict, "quota_below_sold", "quota cannot be lower than the tickets already sold")
 )
 
 type CategoryInput struct {
@@ -38,6 +44,35 @@ func (s *Service) CreateCategory(ctx context.Context, eventID string, in Categor
 		return Category{}, errEventNotFound
 	}
 	return created, err
+}
+
+type UpdateCategoryInput struct {
+	Name  *string `json:"name"`
+	Price *int64  `json:"price"`
+	Quota *int    `json:"quota"`
+}
+
+func (s *Service) UpdateCategory(ctx context.Context, id string, in UpdateCategoryInput) (Category, error) {
+	updated, err := s.repo.UpdateCategory(ctx, id, func(e Event, c *Category) error {
+		before := *c
+		set(&c.Name, in.Name)
+		set(&c.Price, in.Price)
+		set(&c.Quota, in.Quota)
+		if err := c.normalize(); err != nil {
+			return err
+		}
+		if e.Status != StatusDraft && c.Price != before.Price {
+			return errEventPublished
+		}
+		if c.Quota < c.Sold {
+			return errQuotaBelowSold
+		}
+		return nil
+	})
+	if errors.Is(err, errNotFound) {
+		return Category{}, errCategoryNotFound
+	}
+	return updated, err
 }
 
 func (c *Category) normalize() error {
