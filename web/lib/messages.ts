@@ -10,6 +10,8 @@ const messages: Record<string, string> = {
   category_has_orders: "Kategori yang sudah punya pesanan tidak bisa dihapus.",
   last_category: "Event yang sudah terbit harus punya minimal satu kategori.",
   quota_below_sold: "Kuota tidak boleh lebih kecil dari tiket yang sudah terjual.",
+  event_already_published: "Event ini sudah terbit.",
+  event_has_no_categories: "Tambahkan minimal satu kategori tiket sebelum menerbitkan.",
   event_published: "Bagian ini tidak bisa diubah setelah event terbit.",
   unauthorized: "Sesi kamu sudah berakhir. Silakan masuk lagi.",
   unavailable: "Layanan sedang tidak tersedia. Coba lagi sebentar lagi.",

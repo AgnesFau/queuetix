@@ -9,6 +9,8 @@ import { formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/messages";
 import { useLoad } from "@/lib/use-load";
 
+import { PublishButton } from "./publish-button";
+
 export function EventTable() {
   const { data: events, error, reload } = useLoad(listAdminEvents);
 
@@ -35,6 +37,9 @@ export function EventTable() {
             <th className="py-2 pr-4 font-medium">Penjualan dibuka</th>
             <th className="py-2 pr-4 font-medium">Terjual</th>
             <th className="py-2 pr-4 font-medium">Status</th>
+            <th className="py-2">
+              <span className="sr-only">Aksi</span>
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -50,6 +55,9 @@ export function EventTable() {
                 {event.categories.reduce((sum, c) => sum + c.sold, 0)} / {event.categories.reduce((sum, c) => sum + c.quota, 0)}
               </td>
               <td className="py-3 pr-4">{statusLabel[event.status]}</td>
+              <td className="py-3">
+                <PublishButton event={event} onPublished={reload} />
+              </td>
             </tr>
           ))}
         </tbody>

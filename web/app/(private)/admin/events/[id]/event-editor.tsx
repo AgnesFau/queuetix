@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/messages";
 import { useLoad } from "@/lib/use-load";
 
 import { EventForm } from "../../event-form";
+import { PublishButton } from "../../publish-button";
 import { CategoryManager } from "./category-manager";
 
 export function EventEditor() {
@@ -42,7 +43,7 @@ export function EventEditor() {
         <p className="text-zinc-600 dark:text-zinc-400">Status: {statusLabel[event.status]}</p>
       </div>
       <EventForm
-        key={event.id}
+        key={`${event.id}-${event.status}`}
         event={event}
         submitLabel="Simpan"
         onSave={async (payload) => {
@@ -51,6 +52,7 @@ export function EventEditor() {
         }}
       />
       <CategoryManager event={event} onChange={reload} />
+      <PublishButton event={event} onPublished={reload} />
     </>
   );
 }

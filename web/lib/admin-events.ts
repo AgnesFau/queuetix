@@ -51,3 +51,7 @@ export function updateCategory(id: string, payload: CategoryPayload): Promise<Ad
 export function deleteCategory(id: string): Promise<void> {
   return api(`/admin/categories/${id}`, { method: "DELETE" });
 }
+
+export function publishEvent(id: string): Promise<AdminEvent> {
+  return api(`/admin/events/${id}/publish`, { method: "POST" });
+}
