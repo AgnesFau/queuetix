@@ -57,6 +57,20 @@ services:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
 
+  migrate:
+    image: migrate/migrate:v4.19.0
+    profiles: ["tools"]
+    environment:
+      PGUSER: ${POSTGRES_USER:-queuetix}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-queuetix}
+    entrypoint: ["migrate", "-path", "/migrations", "-database", "postgres://postgres:5432/?sslmode=disable"]
+    volumes:
+      - ../api/migrations:/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres-data:
   redis-data:
