@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/testdb"
@@ -66,7 +67,7 @@ func runConstraintCases(t *testing.T, setup string, cases []constraintCase) {
 				t.Fatalf("setup: %v", err)
 			}
 
-			_, err = tx.Exec(ctx, tt.sql)
+			_, err = tx.Exec(ctx, tt.sql, pgx.QueryExecModeSimpleProtocol)
 
 			code := ""
 			var pgErr *pgconn.PgError
@@ -136,5 +137,26 @@ func TestTicketCategoriesConstraints(t *testing.T) {
 		{"zero quota", `UPDATE ticket_categories SET sold = 0, quota = 0`, checkViolation},
 		{"negative price", `UPDATE ticket_categories SET price = -1`, checkViolation},
 		{"unknown event", `UPDATE ticket_categories SET event_id = uuidv7()`, foreignKeyViolation},
+	})
+}
+
+const insertOrder = insertCategory + `;
+	INSERT INTO users (id, email, name) VALUES ('00000000-0000-7000-8000-00000000000a', 'a@x.test', 'A');
+	INSERT INTO orders (id, user_id, event_id, total_amount, expires_at, idempotency_key)
+	VALUES ('00000000-0000-7000-8000-00000000000d', '00000000-0000-7000-8000-00000000000a', '00000000-0000-7000-8000-00000000000e', 500000, now(), 'k1')`
+
+func TestOrdersConstraints(t *testing.T) {
+	another := func(key string) string {
+		return `INSERT INTO orders (user_id, event_id, total_amount, expires_at, idempotency_key) SELECT user_id, event_id, 1, now(), '` + key + `' FROM orders`
+	}
+	runConstraintCases(t, insertOrder, []constraintCase{
+		{"second pending order for the event", another("k2"), uniqueViolation},
+		{"new order after the first was cancelled", `UPDATE orders SET status = 'CANCELLED'; ` + another("k2"), ""},
+		{"same idempotency key", `UPDATE orders SET status = 'CANCELLED'; ` + another("k1"), uniqueViolation},
+		{"unknown status", `UPDATE orders SET status = 'DONE'`, checkViolation},
+		{"negative total", `UPDATE orders SET total_amount = -1`, checkViolation},
+		{"empty idempotency key", `UPDATE orders SET idempotency_key = ''`, checkViolation},
+		{"unknown event", `UPDATE orders SET event_id = uuidv7()`, foreignKeyViolation},
+		{"user with orders cannot be deleted", `DELETE FROM users`, foreignKeyViolation},
 	})
 }
