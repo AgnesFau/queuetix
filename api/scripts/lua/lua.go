@@ -13,10 +13,13 @@ var (
 	hold string
 	//go:embed release.lua
 	release string
+	//go:embed adjust.lua
+	adjust string
 )
 
 var (
 	Load    = redis.NewScript(load)
 	Hold    = redis.NewScript(hold)
 	Release = redis.NewScript(release)
+	Adjust  = redis.NewScript(adjust)
 )

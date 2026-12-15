@@ -3,8 +3,11 @@ package event
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
+	"time"
 
+	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
 	"github.com/AgnesFau/queuetix/api/internal/platform/request"
 )
@@ -13,12 +16,14 @@ const (
 	maxCategoryNameLen = 60
 	maxPrice           = 1_000_000_000
 	maxQuota           = 1_000_000
+	updateTimeout      = 10 * time.Second
 )
 
 var (
 	errCategoryNotFound  = apierr.New(http.StatusNotFound, "category_not_found", "ticket category not found")
 	errCategoryHasOrders = apierr.New(http.StatusConflict, "category_has_orders", "a category with orders cannot be deleted")
 	errLastCategory      = apierr.New(http.StatusConflict, "last_category", "a published event needs at least one category")
+	errQuotaBelowHeld    = apierr.New(http.StatusConflict, "quota_below_held", "quota cannot be lower than the tickets sold or being paid for")
 	errQuotaBelowSold    = apierr.New(http.StatusConflict, "quota_below_sold", "quota cannot be lower than the tickets already sold")
 )
 
@@ -55,6 +60,11 @@ type UpdateCategoryInput struct {
 }
 
 func (s *Service) UpdateCategory(ctx context.Context, id string, in UpdateCategoryInput) (Category, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateTimeout)
+	defer cancel()
+
+	var eventID string
+	var adjusted int
 	updated, err := s.repo.UpdateCategory(ctx, id, func(e Event, c *Category) error {
 		before := *c
 		set(&c.Name, in.Name)
@@ -69,10 +79,26 @@ func (s *Service) UpdateCategory(ctx context.Context, id string, in UpdateCatego
 		if c.Quota < c.Sold {
 			return errQuotaBelowSold
 		}
+		delta := c.Quota - before.Quota
+		if e.Status == StatusDraft || delta == 0 {
+			return nil
+		}
+		if err := s.stock.Adjust(ctx, c.EventID, c.ID, delta); err != nil {
+			return err
+		}
+		eventID, id, adjusted = c.EventID, c.ID, delta
 		return nil
 	})
-	if errors.Is(err, errNotFound) {
+	if err != nil && adjusted != 0 {
+		if undoErr := s.stock.Adjust(ctx, eventID, id, -adjusted); undoErr != nil {
+			slog.ErrorContext(ctx, "undo stock adjustment failed", "category_id", id, "delta", adjusted, "err", undoErr)
+		}
+	}
+	switch {
+	case errors.Is(err, errNotFound):
 		return Category{}, errCategoryNotFound
+	case errors.Is(err, booking.ErrBelowHeld):
+		return Category{}, errQuotaBelowHeld
 	}
 	return updated, err
 }

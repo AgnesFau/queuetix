@@ -256,3 +256,60 @@ func TestReleaseInParallel(t *testing.T) {
 	}
 	f.wantState(user, 5, 5, 0, 0, "")
 }
+
+func TestAdjust(t *testing.T) {
+	f := newStockFixture(t, 5, 5)
+	ctx := context.Background()
+	steps := []struct {
+		delta   int
+		wantErr error
+		want    int
+	}{
+		{3, nil, 8},
+		{-8, nil, 0},
+		{-1, ErrBelowHeld, 0},
+		{2, nil, 2},
+	}
+	for _, step := range steps {
+		if err := f.stock.Adjust(ctx, f.event, f.catA, step.delta); !errors.Is(err, step.wantErr) {
+			t.Fatalf("adjust %d: err = %v, want %v", step.delta, err, step.wantErr)
+		}
+		f.wantInt(stockKey(f.event, f.catA), step.want)
+	}
+	f.wantInt(stockKey(f.event, f.catB), 5)
+	if err := f.stock.Adjust(ctx, f.event, uuid.NewV7(), 1); err == nil {
+		t.Fatal("adjusting unknown stock must fail")
+	}
+}
+
+func TestAdjustWhileTicketsAreHeld(t *testing.T) {
+	f := newStockFixture(t, 100, 1)
+	var wg sync.WaitGroup
+	var held atomic.Int32
+	for range 200 {
+		wg.Go(func() {
+			if _, err := f.hold(uuid.NewV7(), 1, 0); err == nil {
+				held.Add(1)
+			} else if !errors.Is(err, ErrSoldOut) {
+				t.Error(err)
+			}
+		})
+	}
+	quota := atomic.Int32{}
+	quota.Store(100)
+	for range 50 {
+		wg.Go(func() {
+			err := f.stock.Adjust(context.Background(), f.event, f.catA, -1)
+			if err == nil {
+				quota.Add(-1)
+			} else if !errors.Is(err, ErrBelowHeld) {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	f.wantInt(stockKey(f.event, f.catA), int(quota.Load()-held.Load()))
+	if held.Load() > quota.Load() {
+		t.Fatalf("%d held with a quota of %d", held.Load(), quota.Load())
+	}
+}
