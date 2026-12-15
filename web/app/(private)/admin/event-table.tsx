@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Button } from "@/components/button";
 import { FormError } from "@/components/form-error";
 import { listAdminEvents, statusLabel } from "@/lib/admin-events";
@@ -38,7 +40,11 @@ export function EventTable() {
         <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {events.map((event) => (
             <tr key={event.id}>
-              <td className="max-w-64 py-3 pr-4 font-medium break-words">{event.name}</td>
+              <td className="max-w-64 py-3 pr-4 font-medium break-words">
+                <Link href={`/admin/events/${event.id}`} className="underline underline-offset-4">
+                  {event.name}
+                </Link>
+              </td>
               <td className="py-3 pr-4">{formatDateTime(event.sale_opens_at)}</td>
               <td className="py-3 pr-4 tabular-nums">
                 {event.categories.reduce((sum, c) => sum + c.sold, 0)} / {event.categories.reduce((sum, c) => sum + c.quota, 0)}
