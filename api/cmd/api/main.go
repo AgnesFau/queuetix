@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
+	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 )
@@ -34,10 +35,17 @@ func main() {
 	log := logger.New(os.Stdout, level)
 	slog.SetDefault(log)
 
+	pool, err := database.NewPool(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		log.Error("postgres setup failed", "err", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
 	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.NewRouter(log),
+		Handler:           server.NewRouter(log, server.HealthCheck{Name: "postgres", Check: pool.Ping}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 	}

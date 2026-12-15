@@ -13,8 +13,9 @@ const (
 )
 
 type Config struct {
-	AppEnv   string
-	HTTPPort int
+	AppEnv      string
+	HTTPPort    int
+	DatabaseURL string
 }
 
 func Load() (Config, error) {
@@ -25,8 +26,9 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	r := reader{lookup: lookup}
 
 	cfg := Config{
-		AppEnv:   r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
-		HTTPPort: r.port("PORT", 8080),
+		AppEnv:      r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		HTTPPort:    r.port("PORT", 8080),
+		DatabaseURL: r.required("DATABASE_URL"),
 	}
 
 	if len(r.errs) > 0 {
@@ -63,6 +65,14 @@ func (r *reader) get(key string) string {
 
 func (r *reader) fail(format string, args ...any) {
 	r.errs = append(r.errs, fmt.Errorf(format, args...))
+}
+
+func (r *reader) required(key string) string {
+	v := r.get(key)
+	if v == "" {
+		r.fail("%s is required", key)
+	}
+	return v
 }
 
 func (r *reader) oneOf(key string, allowed ...string) string {
