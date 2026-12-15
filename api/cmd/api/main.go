@@ -52,10 +52,14 @@ func main() {
 	defer func() { _ = rdb.Close() }()
 
 	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
-	router := server.NewRouter(log,
+	router, err := server.NewRouter(log, cfg.TrustedProxies,
 		server.HealthCheck{Name: "postgres", Check: pool.Ping},
 		server.HealthCheck{Name: "redis", Check: redisclient.Ping(rdb)},
 	)
+	if err != nil {
+		log.Error("router setup failed", "err", err)
+		os.Exit(1)
+	}
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           router,

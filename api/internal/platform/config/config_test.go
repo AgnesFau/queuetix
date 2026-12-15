@@ -1,6 +1,7 @@
 package config
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -65,6 +66,16 @@ func TestLoad(t *testing.T) {
 			wantErrs: []string{`PORT="70000" is invalid`},
 		},
 		{
+			name: "trusted proxies parsed",
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
+		},
+		{
+			name:     "trusted proxies invalid",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "TRUSTED_PROXIES": "10.0.0.0/8,nginx"},
+			wantErrs: []string{`TRUSTED_PROXIES: "nginx" is invalid`},
+		},
+		{
 			name:     "all errors reported together",
 			env:      map[string]string{"PORT": "0"},
 			wantErrs: []string{"APP_ENV is required", `PORT="0" is invalid`, "DATABASE_URL is required", "REDIS_URL is required"},
@@ -90,7 +101,7 @@ func TestLoad(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})

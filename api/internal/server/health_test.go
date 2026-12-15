@@ -29,7 +29,7 @@ func TestHealthzChecks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var logs bytes.Buffer
-			router := NewRouter(slog.New(slog.NewJSONHandler(&logs, nil)), tt.checks...)
+			router := newTestRouter(t, slog.New(slog.NewJSONHandler(&logs, nil)), nil, tt.checks...)
 			rec := httptest.NewRecorder()
 
 			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))

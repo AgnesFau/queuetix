@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -13,11 +14,12 @@ const (
 )
 
 type Config struct {
-	AppEnv        string
-	HTTPPort      int
-	DatabaseURL   string
-	RedisURL      string
-	RedisPassword string
+	AppEnv         string
+	HTTPPort       int
+	DatabaseURL    string
+	RedisURL       string
+	RedisPassword  string
+	TrustedProxies []string
 }
 
 func Load() (Config, error) {
@@ -28,11 +30,12 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	r := reader{lookup: lookup}
 
 	cfg := Config{
-		AppEnv:        r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
-		HTTPPort:      r.port("PORT", 8080),
-		DatabaseURL:   r.required("DATABASE_URL"),
-		RedisURL:      r.required("REDIS_URL"),
-		RedisPassword: r.get("REDIS_PASSWORD"),
+		AppEnv:         r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		HTTPPort:       r.port("PORT", 8080),
+		DatabaseURL:    r.required("DATABASE_URL"),
+		RedisURL:       r.required("REDIS_URL"),
+		RedisPassword:  r.get("REDIS_PASSWORD"),
+		TrustedProxies: r.prefixes("TRUSTED_PROXIES"),
 	}
 
 	if len(r.errs) > 0 {
@@ -92,6 +95,23 @@ func (r *reader) oneOf(key string, allowed ...string) string {
 	}
 	r.fail("%s=%q is invalid (one of: %s)", key, v, strings.Join(allowed, ", "))
 	return ""
+}
+
+func (r *reader) prefixes(key string) []string {
+	v := r.get(key)
+	if v == "" {
+		return nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(v, ",") {
+		part = strings.TrimSpace(part)
+		if _, err := netip.ParsePrefix(part); err != nil {
+			r.fail("%s: %q is invalid (must be a comma-separated list of CIDRs)", key, part)
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
 }
 
 func (r *reader) port(key string, def int) int {
