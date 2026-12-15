@@ -1,20 +1,20 @@
 import type { ComponentProps } from "react";
 
-type Props = Omit<ComponentProps<"input">, "id" | "name"> & {
+type Props = Omit<ComponentProps<"input">, "name"> & {
   name: string;
   label: string;
   error?: string;
 };
 
-export function TextField({ name, label, error, ...input }: Props) {
-  const errorId = `${name}-error`;
+export function TextField({ name, id = name, label, error, ...input }: Props) {
+  const errorId = `${id}-error`;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={name} className="text-sm font-medium">
+      <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
       <input
-        id={name}
+        id={id}
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}

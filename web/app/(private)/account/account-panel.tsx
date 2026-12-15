@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { FormError } from "@/components/form-error";
@@ -34,6 +35,11 @@ export function AccountPanel() {
         <dt className="text-zinc-600 dark:text-zinc-400">Email</dt>
         <dd className="min-w-0 break-words">{user.email}</dd>
       </dl>
+      {user.role === "admin" && (
+        <Link href="/admin" className="self-start font-medium underline underline-offset-4">
+          Buka halaman admin
+        </Link>
+      )}
       <FormError message={error} />
       <button
         type="button"
