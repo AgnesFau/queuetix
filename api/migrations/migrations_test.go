@@ -121,3 +121,20 @@ func TestEventsConstraints(t *testing.T) {
 		{"sale closes after the show starts", `UPDATE events SET sale_closes_at = starts_at + interval '1 second'`, checkViolation},
 	})
 }
+
+const insertCategory = insertEvent + `;
+	INSERT INTO ticket_categories (id, event_id, name, price, quota, sold)
+	VALUES ('00000000-0000-7000-8000-00000000000c', '00000000-0000-7000-8000-00000000000e', 'Festival', 500000, 10, 9)`
+
+func TestTicketCategoriesConstraints(t *testing.T) {
+	runConstraintCases(t, insertCategory, []constraintCase{
+		{"sell the last ticket", `UPDATE ticket_categories SET sold = sold + 1`, ""},
+		{"free ticket", `UPDATE ticket_categories SET price = 0`, ""},
+		{"oversell", `UPDATE ticket_categories SET sold = sold + 2`, checkViolation},
+		{"quota below sold", `UPDATE ticket_categories SET quota = 8`, checkViolation},
+		{"negative sold", `UPDATE ticket_categories SET sold = -1`, checkViolation},
+		{"zero quota", `UPDATE ticket_categories SET sold = 0, quota = 0`, checkViolation},
+		{"negative price", `UPDATE ticket_categories SET price = -1`, checkViolation},
+		{"unknown event", `UPDATE ticket_categories SET event_id = uuidv7()`, foreignKeyViolation},
+	})
+}
