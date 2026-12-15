@@ -70,3 +70,33 @@ func TestMixedQuantitiesNeverOversell(t *testing.T) {
 		t.Fatalf("%d tickets in orders, want %d", n, stock)
 	}
 }
+
+func TestOneUserInParallelGetsOnePendingOrder(t *testing.T) {
+	s := newShop(t, 1000, 1000)
+	user := s.newUsers(1)[0]
+
+	results := inParallel(100, func(int) *httptest.ResponseRecorder { return s.buy(user, 1, 1) })
+
+	s.wantOutcomes(results, 1, "order_pending")
+	s.wantStock(999, 999)
+	if n := s.count(`SELECT count(*) FROM orders WHERE status = 'PENDING'`); n != 1 {
+		t.Fatalf("%d pending orders, want 1", n)
+	}
+}
+
+func TestOneUserNeverExceedsTheTicketLimit(t *testing.T) {
+	s := newShop(t, 1000, 1)
+	user := s.newUsers(1)[0]
+	for range 3 {
+		inParallel(30, func(int) *httptest.ResponseRecorder { return s.buy(user, 3, 0) })
+		s.exec(`UPDATE orders SET status = 'PAID'`)
+		s.rdb.Del(t.Context(), "pending:"+s.event.ID+":"+user)
+	}
+
+	if n := s.count(`SELECT sum(quantity) FROM order_items`); n != 3 {
+		t.Fatalf("user owns %d tickets, want 3", n)
+	}
+	wantError(t, s.buy(user, 2, 0), http.StatusConflict, "ticket_limit")
+	decode[order](t, s.buy(user, 1, 0), http.StatusCreated)
+	s.wantStock(996, 1)
+}
