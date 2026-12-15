@@ -137,3 +137,11 @@ func (s *Stock) Adjust(ctx context.Context, eventID, categoryID string, delta in
 		return fmt.Errorf("adjust stock: %s", result)
 	}
 }
+
+func (s *Stock) Commit(ctx context.Context, orderID string) (bool, error) {
+	committed, err := lua.Commit.Run(ctx, s.rdb, []string{holdKey(orderID), expiryKey}, orderID).Bool()
+	if err != nil {
+		return false, fmt.Errorf("commit stock: %w", err)
+	}
+	return committed, nil
+}

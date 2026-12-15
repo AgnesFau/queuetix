@@ -313,3 +313,58 @@ func TestAdjustWhileTicketsAreHeld(t *testing.T) {
 		t.Fatalf("%d held with a quota of %d", held.Load(), quota.Load())
 	}
 }
+
+func TestCommitKeepsTicketsSold(t *testing.T) {
+	f := newStockFixture(t, 5, 7)
+	ctx := context.Background()
+	user := uuid.NewV7()
+	order, err := f.hold(user, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i, want := range []bool{true, false} {
+		committed, err := f.stock.Commit(ctx, order)
+		if err != nil || committed != want {
+			t.Fatalf("commit %d = %v, %v", i+1, committed, err)
+		}
+	}
+	f.wantState(user, 4, 5, 0, 3, "")
+	f.wantNoHold(order)
+
+	if released, err := f.stock.Release(ctx, order); err != nil || released {
+		t.Fatalf("release after commit = %v, %v", released, err)
+	}
+	f.wantState(user, 4, 5, 0, 3, "")
+
+	if _, err := f.hold(user, 2, 0); !errors.Is(err, ErrTicketLimit) {
+		t.Fatalf("err = %v, want ErrTicketLimit", err)
+	}
+	if _, err := f.hold(user, 1, 0); err != nil {
+		t.Fatalf("fourth ticket: %v", err)
+	}
+}
+
+func TestCommitAndReleaseRace(t *testing.T) {
+	for range 50 {
+		f := newStockFixture(t, 5, 5)
+		user := uuid.NewV7()
+		order, err := f.hold(user, 2, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var committed, released bool
+		var wg sync.WaitGroup
+		wg.Go(func() { committed, _ = f.stock.Commit(context.Background(), order) })
+		wg.Go(func() { released, _ = f.stock.Release(context.Background(), order) })
+		wg.Wait()
+		if committed == released {
+			t.Fatalf("committed = %v, released = %v, exactly one must win", committed, released)
+		}
+		if committed {
+			f.wantState(user, 3, 5, 0, 2, "")
+		} else {
+			f.wantState(user, 5, 5, 0, 0, "")
+		}
+	}
+}
