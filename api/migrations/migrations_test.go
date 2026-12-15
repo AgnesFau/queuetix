@@ -160,3 +160,18 @@ func TestOrdersConstraints(t *testing.T) {
 		{"user with orders cannot be deleted", `DELETE FROM users`, foreignKeyViolation},
 	})
 }
+
+const insertOrderItem = insertOrder + `;
+	INSERT INTO order_items (order_id, category_id, quantity, unit_price)
+	VALUES ('00000000-0000-7000-8000-00000000000d', '00000000-0000-7000-8000-00000000000c', 1, 500000)`
+
+func TestOrderItemsConstraints(t *testing.T) {
+	runConstraintCases(t, insertOrderItem, []constraintCase{
+		{"same category twice", `INSERT INTO order_items (order_id, category_id, quantity, unit_price) SELECT order_id, category_id, 1, 1 FROM order_items`, uniqueViolation},
+		{"zero quantity", `UPDATE order_items SET quantity = 0`, checkViolation},
+		{"negative price", `UPDATE order_items SET unit_price = -1`, checkViolation},
+		{"unknown order", `UPDATE order_items SET order_id = uuidv7()`, foreignKeyViolation},
+		{"ordered category cannot be deleted", `DELETE FROM ticket_categories`, foreignKeyViolation},
+		{"deleting the order removes its items", `DELETE FROM orders; DELETE FROM ticket_categories`, ""},
+	})
+}
