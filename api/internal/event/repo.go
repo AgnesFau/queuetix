@@ -18,6 +18,8 @@ var (
 
 const eventColumns = `id::text, slug, name, venue, starts_at, sale_opens_at, sale_closes_at, admission_rate, status, created_at`
 
+const categoryColumns = `id::text, event_id::text, name, price, quota, sold`
+
 type Repo struct {
 	pool *pgxpool.Pool
 }
@@ -71,6 +73,53 @@ func lockEvent(ctx context.Context, tx pgx.Tx, id string) (Event, error) {
 		return Event{}, fmt.Errorf("lock event: %w", err)
 	}
 	return e, nil
+}
+
+func (r *Repo) ListEvents(ctx context.Context) ([]Event, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+eventColumns+` FROM events ORDER BY created_at DESC, id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("select events: %w", err)
+	}
+	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) { return scanEvent(row) })
+	if err != nil {
+		return nil, fmt.Errorf("scan events: %w", err)
+	}
+
+	ids := make([]string, len(events))
+	for i, e := range events {
+		ids[i] = e.ID
+	}
+	categories, err := r.categories(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range events {
+		events[i].Categories = categories[events[i].ID]
+	}
+	return events, nil
+}
+
+func (r *Repo) categories(ctx context.Context, eventIDs []string) (map[string][]Category, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT `+categoryColumns+` FROM ticket_categories WHERE event_id = ANY($1::uuid[]) ORDER BY price DESC, created_at, id`, eventIDs)
+	if err != nil {
+		return nil, fmt.Errorf("select categories: %w", err)
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Category, error) { return scanCategory(row) })
+	if err != nil {
+		return nil, fmt.Errorf("scan categories: %w", err)
+	}
+	byEvent := make(map[string][]Category)
+	for _, c := range all {
+		byEvent[c.EventID] = append(byEvent[c.EventID], c)
+	}
+	return byEvent, nil
+}
+
+func scanCategory(row pgx.Row) (Category, error) {
+	var c Category
+	err := row.Scan(&c.ID, &c.EventID, &c.Name, &c.Price, &c.Quota, &c.Sold)
+	return c, err
 }
 
 func scanEvent(row pgx.Row) (Event, error) {

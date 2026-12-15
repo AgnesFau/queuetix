@@ -20,6 +20,7 @@ func NewHandler(svc *Service) *Handler {
 }
 
 func (h *Handler) AdminRoutes(r gin.IRouter) {
+	r.GET("/events", h.list)
 	r.POST("/events", h.create)
 	r.PATCH("/events/:id", h.update)
 }
@@ -43,6 +44,39 @@ func toAdminResponse(e Event) adminEventResponse {
 		StartsAt: e.StartsAt.UTC(), SaleOpensAt: e.SaleOpensAt.UTC(), SaleClosesAt: e.SaleClosesAt.UTC(),
 		AdmissionRate: e.AdmissionRate, Status: e.Status, CreatedAt: e.CreatedAt.UTC(),
 	}
+}
+
+type adminCategoryResponse struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+	Quota int    `json:"quota"`
+	Sold  int    `json:"sold"`
+}
+
+type adminEventWithCategories struct {
+	adminEventResponse
+	Categories []adminCategoryResponse `json:"categories"`
+}
+
+func toAdminCategory(c Category) adminCategoryResponse {
+	return adminCategoryResponse{ID: c.ID, Name: c.Name, Price: c.Price, Quota: c.Quota, Sold: c.Sold}
+}
+
+func (h *Handler) list(c *gin.Context) {
+	events, err := h.svc.List(c.Request.Context())
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	out := make([]adminEventWithCategories, len(events))
+	for i, e := range events {
+		out[i] = adminEventWithCategories{adminEventResponse: toAdminResponse(e), Categories: make([]adminCategoryResponse, len(e.Categories))}
+		for j, cat := range e.Categories {
+			out[i].Categories[j] = toAdminCategory(cat)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"events": out})
 }
 
 func (h *Handler) create(c *gin.Context) {

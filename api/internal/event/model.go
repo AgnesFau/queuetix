@@ -18,4 +18,14 @@ type Event struct {
 	AdmissionRate int
 	Status        string
 	CreatedAt     time.Time
+	Categories    []Category
+}
+
+type Category struct {
+	ID      string
+	EventID string
+	Name    string
+	Price   int64
+	Quota   int
+	Sold    int
 }
