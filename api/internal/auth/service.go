@@ -125,6 +125,14 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.repo.RevokeRefreshToken(ctx, hashRefreshToken(token))
 }
 
+func (s *Service) Profile(ctx context.Context, userID string) (User, error) {
+	user, err := s.repo.UserByID(ctx, userID)
+	if errors.Is(err, errUserNotFound) {
+		return User{}, errUnauthorized
+	}
+	return user, err
+}
+
 func (s *Service) newSession(user User, refresh string) (Session, error) {
 	access, err := s.tokens.Issue(user.ID, user.Role)
 	if err != nil {

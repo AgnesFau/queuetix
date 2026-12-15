@@ -68,6 +68,17 @@ func (r *Repo) UserByEmail(ctx context.Context, email string) (User, error) {
 	return user, nil
 }
 
+func (r *Repo) UserByID(ctx context.Context, id string) (User, error) {
+	user, err := scanUser(r.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, errUserNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("select user by id: %w", err)
+	}
+	return user, nil
+}
+
 func (r *Repo) CreatePasswordSession(ctx context.Context, userID, passwordHash, tokenHash string, expiresAt time.Time) error {
 	tag, err := r.pool.Exec(ctx,
 		`WITH owner AS (
