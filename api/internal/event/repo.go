@@ -153,6 +153,17 @@ func (r *Repo) EventBySlug(ctx context.Context, slug string) (Event, error) {
 	return e, nil
 }
 
+func (r *Repo) EventByID(ctx context.Context, id string) (Event, error) {
+	e, err := scanEvent(r.pool.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Event{}, errNotFound
+	}
+	if err != nil {
+		return Event{}, fmt.Errorf("select event: %w", err)
+	}
+	return e, nil
+}
+
 func (r *Repo) CreateCategory(ctx context.Context, c Category, check func(e Event) error) (Category, error) {
 	var created Category
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
 	"github.com/AgnesFau/queuetix/api/internal/platform/request"
+	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 )
 
 const (
@@ -21,6 +22,8 @@ var (
 	errEventNotFound    = apierr.New(http.StatusNotFound, "event_not_found", "event not found")
 	errAlreadyPublished = apierr.New(http.StatusConflict, "event_already_published", "event is already published")
 	errNoCategories     = apierr.New(http.StatusConflict, "event_has_no_categories", "add at least one ticket category before publishing")
+	errSaleNotOpen      = apierr.New(http.StatusForbidden, "sale_not_open", "ticket sales have not opened yet")
+	errSaleClosed       = apierr.New(http.StatusForbidden, "sale_closed", "ticket sales are closed")
 	errEventPublished   = apierr.New(http.StatusConflict, "event_published", "this can no longer be changed after the event is published")
 )
 
@@ -143,6 +146,25 @@ func (s *Service) PublishedBySlug(ctx context.Context, slug string) (Event, erro
 		return Event{}, errEventNotFound
 	}
 	return e, err
+}
+
+func (s *Service) CheckSaleOpen(ctx context.Context, id string, now time.Time) error {
+	if !uuid.Valid(id) {
+		return errEventNotFound
+	}
+	e, err := s.repo.EventByID(ctx, id)
+	if errors.Is(err, errNotFound) || (err == nil && e.Status == StatusDraft) {
+		return errEventNotFound
+	}
+	switch {
+	case err != nil:
+		return err
+	case now.Before(e.SaleOpensAt):
+		return errSaleNotOpen
+	case e.Status != StatusPublished || !now.Before(e.SaleClosesAt):
+		return errSaleClosed
+	}
+	return nil
 }
 
 func set[T any](dst *T, src *T) {

@@ -1,6 +1,8 @@
 package request
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"strings"
 	"unicode"
@@ -20,6 +22,16 @@ func BindJSON(c *gin.Context, dst any) bool {
 		return false
 	}
 	return true
+}
+
+func Body(c *gin.Context) ([]byte, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, MaxBodyBytes))
+	if err != nil {
+		apierr.Respond(c, apierr.Invalid("request body cannot be read"))
+		return nil, false
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	return body, true
 }
 
 func CleanText(raw string, maxRunes int) (string, bool) {
