@@ -11,6 +11,7 @@ import (
 
 func (h *Handler) PublicRoutes(r gin.IRouter) {
 	r.GET("/events", h.publicList)
+	r.GET("/events/:slug", h.publicDetail)
 }
 
 type publicEventResponse struct {
@@ -41,4 +42,28 @@ func (h *Handler) publicList(c *gin.Context) {
 		out[i] = toPublicResponse(e)
 	}
 	c.JSON(http.StatusOK, gin.H{"events": out})
+}
+
+type publicCategoryResponse struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Price int64  `json:"price"`
+}
+
+type publicDetailResponse struct {
+	publicEventResponse
+	Categories []publicCategoryResponse `json:"categories"`
+}
+
+func (h *Handler) publicDetail(c *gin.Context) {
+	e, err := h.svc.PublishedBySlug(c.Request.Context(), c.Param("slug"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	out := publicDetailResponse{publicEventResponse: toPublicResponse(e), Categories: make([]publicCategoryResponse, len(e.Categories))}
+	for i, cat := range e.Categories {
+		out.Categories[i] = publicCategoryResponse{ID: cat.ID, Name: cat.Name, Price: cat.Price}
+	}
+	c.JSON(http.StatusOK, out)
 }

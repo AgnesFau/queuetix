@@ -31,3 +31,9 @@ func slugify(name string) string {
 func withSuffix(slug string) string {
 	return slug + "-" + strings.ToLower(rand.Text()[:6])
 }
+
+func validSlug(s string) bool {
+	return s != "" && len(s) <= maxSlugLen+7 && !strings.ContainsFunc(s, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-'
+	})
+}

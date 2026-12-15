@@ -125,6 +125,17 @@ func (s *Service) Published(ctx context.Context) ([]Event, error) {
 	return s.repo.PublishedEvents(ctx)
 }
 
+func (s *Service) PublishedBySlug(ctx context.Context, slug string) (Event, error) {
+	if !validSlug(slug) {
+		return Event{}, errEventNotFound
+	}
+	e, err := s.repo.PublishedEventBySlug(ctx, slug)
+	if errors.Is(err, errNotFound) {
+		return Event{}, errEventNotFound
+	}
+	return e, err
+}
+
 func set[T any](dst *T, src *T) {
 	if src != nil {
 		*dst = *src

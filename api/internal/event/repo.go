@@ -137,6 +137,22 @@ func (r *Repo) PublishedEvents(ctx context.Context) ([]Event, error) {
 	return events, nil
 }
 
+func (r *Repo) PublishedEventBySlug(ctx context.Context, slug string) (Event, error) {
+	e, err := scanEvent(r.pool.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE slug = $1 AND status = 'PUBLISHED'`, slug))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Event{}, errNotFound
+	}
+	if err != nil {
+		return Event{}, fmt.Errorf("select event by slug: %w", err)
+	}
+	categories, err := categoriesOf(ctx, r.pool, []string{e.ID})
+	if err != nil {
+		return Event{}, err
+	}
+	e.Categories = categories[e.ID]
+	return e, nil
+}
+
 func (r *Repo) CreateCategory(ctx context.Context, c Category, check func(e Event) error) (Category, error) {
 	var created Category
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {

@@ -28,3 +28,21 @@ func TestPublicListEvents(t *testing.T) {
 		t.Fatal("public list exposes admin fields")
 	}
 }
+
+func TestPublicEventDetail(t *testing.T) {
+	api := newTestAPI(t)
+	draft := api.createEvent()
+	published := api.publishedEvent()
+
+	got := decode[publicDetailResponse](t, api.as("", http.MethodGet, "/events/"+published.Slug, ""), http.StatusOK)
+	if got.ID != published.ID || !got.SaleOpensAt.Equal(published.SaleOpensAt) {
+		t.Fatalf("event = %+v", got)
+	}
+	if len(got.Categories) != 2 || got.Categories[0].Name != "VIP" || got.Categories[1].Price != 500000 {
+		t.Fatalf("categories = %+v", got.Categories)
+	}
+
+	for _, slug := range []string{draft.Slug, "nope", "a%00b", "UPPER", strings.Repeat("a", 500)} {
+		wantError(t, api.as("", http.MethodGet, "/events/"+slug, ""), http.StatusNotFound, "event_not_found")
+	}
+}
