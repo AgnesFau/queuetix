@@ -1,0 +1,119 @@
+package booking
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/AgnesFau/queuetix/api/scripts/lua"
+)
+
+const (
+	MaxTicketsPerUser = 4
+
+	expiryKey = "holds:expiry"
+)
+
+var (
+	ErrSoldOut      = errors.New("not enough stock")
+	ErrTicketLimit  = errors.New("ticket limit reached")
+	ErrOrderPending = errors.New("another order is pending")
+)
+
+type Hold struct {
+	OrderID   string
+	EventID   string
+	UserID    string
+	Items     map[string]int
+	ExpiresAt time.Time
+}
+
+type Stock struct {
+	rdb *redis.Client
+}
+
+func NewStock(rdb *redis.Client) *Stock {
+	return &Stock{rdb: rdb}
+}
+
+func stockKey(eventID, categoryID string) string {
+	return "stock:" + eventID + ":" + categoryID
+}
+
+func boughtKey(eventID, userID string) string {
+	return "bought:" + eventID + ":" + userID
+}
+
+func pendingKey(eventID, userID string) string {
+	return "pending:" + eventID + ":" + userID
+}
+
+func activeKey(eventID string) string {
+	return "holds_active:" + eventID
+}
+
+func holdKey(orderID string) string {
+	return "hold:" + orderID
+}
+
+func (s *Stock) Load(ctx context.Context, eventID string, available map[string]int) error {
+	keys := make([]string, 0, len(available))
+	args := make([]any, 0, len(available))
+	for categoryID, n := range available {
+		keys = append(keys, stockKey(eventID, categoryID))
+		args = append(args, n)
+	}
+	if err := lua.Load.Run(ctx, s.rdb, keys, args...).Err(); err != nil {
+		return fmt.Errorf("load stock: %w", err)
+	}
+	return nil
+}
+
+func (s *Stock) Hold(ctx context.Context, h Hold) error {
+	for _, quantity := range h.Items {
+		if quantity < 1 {
+			return fmt.Errorf("hold: quantity %d is not positive", quantity)
+		}
+	}
+	if len(h.Items) == 0 {
+		return errors.New("hold: no items")
+	}
+
+	keys := []string{
+		pendingKey(h.EventID, h.UserID), boughtKey(h.EventID, h.UserID), activeKey(h.EventID),
+		holdKey(h.OrderID), expiryKey,
+	}
+	args := []any{h.OrderID, h.EventID, h.UserID, MaxTicketsPerUser, h.ExpiresAt.Unix()}
+	for categoryID, quantity := range h.Items {
+		keys = append(keys, stockKey(h.EventID, categoryID))
+		args = append(args, categoryID, quantity)
+	}
+
+	result, err := lua.Hold.Run(ctx, s.rdb, keys, args...).StringSlice()
+	if err != nil {
+		return fmt.Errorf("hold stock: %w", err)
+	}
+	switch result[0] {
+	case "ok":
+		return nil
+	case "sold_out":
+		return ErrSoldOut
+	case "ticket_limit":
+		return ErrTicketLimit
+	case "order_pending":
+		return ErrOrderPending
+	default:
+		return fmt.Errorf("hold stock: %v", result)
+	}
+}
+
+func (s *Stock) Release(ctx context.Context, orderID string) (bool, error) {
+	released, err := lua.Release.Run(ctx, s.rdb, []string{holdKey(orderID), expiryKey}, orderID).Bool()
+	if err != nil {
+		return false, fmt.Errorf("release stock: %w", err)
+	}
+	return released, nil
+}

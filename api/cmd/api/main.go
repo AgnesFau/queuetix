@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
+	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
@@ -78,7 +79,7 @@ func main() {
 	}
 	auth.NewHandler(authService, google).Routes(router)
 
-	events := event.NewHandler(event.NewService(event.NewRepo(pool)))
+	events := event.NewHandler(event.NewService(event.NewRepo(pool), booking.NewStock(rdb)))
 	events.PublicRoutes(router)
 	events.AdminRoutes(router.Group("/admin", auth.RequireUser(tokens), auth.RequireAdmin()))
 

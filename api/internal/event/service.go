@@ -24,12 +24,17 @@ var (
 	errEventPublished   = apierr.New(http.StatusConflict, "event_published", "this can no longer be changed after the event is published")
 )
 
-type Service struct {
-	repo *Repo
+type StockLoader interface {
+	Load(ctx context.Context, eventID string, available map[string]int) error
 }
 
-func NewService(repo *Repo) *Service {
-	return &Service{repo: repo}
+type Service struct {
+	repo  *Repo
+	stock StockLoader
+}
+
+func NewService(repo *Repo, stock StockLoader) *Service {
+	return &Service{repo: repo, stock: stock}
 }
 
 type CreateInput struct {
@@ -113,7 +118,11 @@ func (s *Service) Publish(ctx context.Context, id string) (Event, error) {
 		if len(e.Categories) == 0 {
 			return errNoCategories
 		}
-		return nil
+		available := make(map[string]int, len(e.Categories))
+		for _, c := range e.Categories {
+			available[c.ID] = c.Quota - c.Sold
+		}
+		return s.stock.Load(ctx, e.ID, available)
 	})
 	if errors.Is(err, errNotFound) {
 		return Event{}, errEventNotFound

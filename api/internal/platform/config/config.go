@@ -58,12 +58,18 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 }
 
 type SeedEvents struct {
-	DatabaseURL string
+	DatabaseURL   string
+	RedisURL      string
+	RedisPassword string
 }
 
 func LoadSeedEvents() (SeedEvents, error) {
 	r := reader{lookup: os.LookupEnv}
-	cfg := SeedEvents{DatabaseURL: r.required("DATABASE_URL")}
+	cfg := SeedEvents{
+		DatabaseURL:   r.required("DATABASE_URL"),
+		RedisURL:      r.required("REDIS_URL"),
+		RedisPassword: r.get("REDIS_PASSWORD"),
+	}
 	if len(r.errs) > 0 {
 		return SeedEvents{}, &Error{Problems: r.errs}
 	}

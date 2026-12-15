@@ -7,9 +7,11 @@ import (
 	"time"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
+	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
+	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 )
 
 func main() {
@@ -63,7 +65,13 @@ func seedEvents(ctx context.Context) error {
 	}
 	defer pool.Close()
 
-	events, err := event.NewService(event.NewRepo(pool)).SeedDemo(ctx, time.Now())
+	rdb, err := redisclient.New(cfg.RedisURL, cfg.RedisPassword)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rdb.Close() }()
+
+	events, err := event.NewService(event.NewRepo(pool), booking.NewStock(rdb)).SeedDemo(ctx, time.Now())
 	if err != nil {
 		return err
 	}
