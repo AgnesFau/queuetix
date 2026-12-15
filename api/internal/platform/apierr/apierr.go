@@ -12,6 +12,7 @@ const (
 	CodeMethodNotAllowed = "method_not_allowed"
 	CodeInternal         = "internal_error"
 	CodeUnavailable      = "unavailable"
+	CodeInvalidRequest   = "invalid_request"
 )
 
 type Error struct {
@@ -22,6 +23,10 @@ type Error struct {
 
 func New(status int, code, message string) *Error {
 	return &Error{Status: status, Code: code, Message: message}
+}
+
+func Invalid(message string) *Error {
+	return New(http.StatusBadRequest, CodeInvalidRequest, message)
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }

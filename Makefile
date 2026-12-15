@@ -1,9 +1,8 @@
 COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
 MIGRATE := $(COMPOSE) run --rm migrate
 
-GO_IMAGE := golang:1.26
 GOLANGCI_IMAGE := golangci/golangci-lint:v2.16.0
-GO_RUN := docker run --rm -v "$(CURDIR)/api:/src" -v queuetix-go-mod:/go/pkg/mod -v queuetix-go-cache:/root/.cache -w /src
+GOLANGCI := docker run --rm -v "$(CURDIR)/api:/src" -v queuetix-golangci-mod:/go/pkg/mod -v queuetix-golangci-cache:/root/.cache -w /src $(GOLANGCI_IMAGE)
 
 NPM := npm --prefix web
 WEB_DEPS := web/node_modules/.package-lock.json
@@ -18,7 +17,7 @@ up:
 	$(COMPOSE) up -d --build --wait
 
 down:
-	$(COMPOSE) down
+	$(COMPOSE) --profile "*" down
 
 migrate-up:
 	$(MIGRATE) up
@@ -33,7 +32,7 @@ migrate-new:
 test: test-api test-web
 
 test-api:
-	$(GO_RUN) $(GO_IMAGE) go test ./... -race
+	$(COMPOSE) run --rm api-test
 
 test-web: $(WEB_DEPS)
 	$(NPM) test
@@ -41,7 +40,7 @@ test-web: $(WEB_DEPS)
 lint: lint-api lint-web
 
 lint-api:
-	$(GO_RUN) $(GOLANGCI_IMAGE) golangci-lint run
+	$(GOLANGCI) golangci-lint run
 
 lint-web: $(WEB_DEPS)
 	$(NPM) run lint

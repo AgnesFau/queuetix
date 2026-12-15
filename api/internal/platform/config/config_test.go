@@ -9,6 +9,7 @@ import (
 const (
 	testDB    = "postgres://localhost/test"
 	testRedis = "redis://localhost:6379/0"
+	testJWT   = "0123456789abcdef0123456789abcdef"
 )
 
 func envFrom(m map[string]string) func(string) (string, bool) {
@@ -27,58 +28,63 @@ func TestLoad(t *testing.T) {
 	}{
 		{
 			name: "defaults applied",
-			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis},
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT},
 		},
 		{
 			name: "all set",
-			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "REDIS_PASSWORD": "secret"},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret"},
+			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "REDIS_PASSWORD": "secret"},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, RedisPassword: "secret"},
 		},
 		{
 			name: "whitespace trimmed",
-			env:  map[string]string{"APP_ENV": " production ", "PORT": " 9000 ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "REDIS_PASSWORD": " secret "},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret"},
+			env:  map[string]string{"APP_ENV": " production ", "PORT": " 9000 ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "REDIS_PASSWORD": " secret "},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, RedisPassword: "secret"},
 		},
 		{
 			name:     "APP_ENV missing",
-			env:      map[string]string{"DATABASE_URL": testDB, "REDIS_URL": testRedis},
+			env:      map[string]string{"DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
 			wantErrs: []string{"APP_ENV is required"},
 		},
 		{
 			name:     "APP_ENV empty",
-			env:      map[string]string{"APP_ENV": "  ", "DATABASE_URL": testDB, "REDIS_URL": testRedis},
+			env:      map[string]string{"APP_ENV": "  ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
 			wantErrs: []string{"APP_ENV is required"},
 		},
 		{
 			name:     "APP_ENV unknown",
-			env:      map[string]string{"APP_ENV": "staging", "DATABASE_URL": testDB, "REDIS_URL": testRedis},
+			env:      map[string]string{"APP_ENV": "staging", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
 			wantErrs: []string{`APP_ENV="staging" is invalid`},
 		},
 		{
 			name:     "PORT not a number",
-			env:      map[string]string{"APP_ENV": "development", "PORT": "abc", "DATABASE_URL": testDB, "REDIS_URL": testRedis},
+			env:      map[string]string{"APP_ENV": "development", "PORT": "abc", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
 			wantErrs: []string{`PORT="abc" is invalid`},
 		},
 		{
 			name:     "PORT out of range",
-			env:      map[string]string{"APP_ENV": "development", "PORT": "70000", "DATABASE_URL": testDB, "REDIS_URL": testRedis},
+			env:      map[string]string{"APP_ENV": "development", "PORT": "70000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
 			wantErrs: []string{`PORT="70000" is invalid`},
 		},
 		{
 			name: "trusted proxies parsed",
-			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
 		},
 		{
 			name:     "trusted proxies invalid",
-			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "TRUSTED_PROXIES": "10.0.0.0/8,nginx"},
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TRUSTED_PROXIES": "10.0.0.0/8,nginx"},
 			wantErrs: []string{`TRUSTED_PROXIES: "nginx" is invalid`},
+		},
+		{
+			name:     "JWT_SECRET too short",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": "short"},
+			wantErrs: []string{"JWT_SECRET is too short"},
 		},
 		{
 			name:     "all errors reported together",
 			env:      map[string]string{"PORT": "0"},
-			wantErrs: []string{"APP_ENV is required", `PORT="0" is invalid`, "DATABASE_URL is required", "REDIS_URL is required"},
+			wantErrs: []string{"APP_ENV is required", `PORT="0" is invalid`, "DATABASE_URL is required", "REDIS_URL is required", "JWT_SECRET is required"},
 		},
 	}
 

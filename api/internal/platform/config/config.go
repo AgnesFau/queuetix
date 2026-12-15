@@ -13,6 +13,8 @@ const (
 	EnvProduction  = "production"
 )
 
+const minSecretLen = 32
+
 type Config struct {
 	AppEnv         string
 	HTTPPort       int
@@ -20,6 +22,7 @@ type Config struct {
 	RedisURL       string
 	RedisPassword  string
 	TrustedProxies []string
+	JWTSecret      string
 }
 
 func Load() (Config, error) {
@@ -36,6 +39,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		RedisURL:       r.required("REDIS_URL"),
 		RedisPassword:  r.get("REDIS_PASSWORD"),
 		TrustedProxies: r.prefixes("TRUSTED_PROXIES"),
+		JWTSecret:      r.secret("JWT_SECRET"),
 	}
 
 	if len(r.errs) > 0 {
@@ -78,6 +82,14 @@ func (r *reader) required(key string) string {
 	v := r.get(key)
 	if v == "" {
 		r.fail("%s is required", key)
+	}
+	return v
+}
+
+func (r *reader) secret(key string) string {
+	v := r.required(key)
+	if v != "" && len(v) < minSecretLen {
+		r.fail("%s is too short (at least %d characters)", key, minSecretLen)
 	}
 	return v
 }
