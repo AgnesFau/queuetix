@@ -38,8 +38,10 @@ func TestMigrationsUpDownUp(t *testing.T) {
 }
 
 const (
-	uniqueViolation = "23505"
-	checkViolation  = "23514"
+	notNullViolation    = "23502"
+	foreignKeyViolation = "23503"
+	uniqueViolation     = "23505"
+	checkViolation      = "23514"
 )
 
 type constraintCase struct {
@@ -90,5 +92,18 @@ func TestUsersConstraints(t *testing.T) {
 			{"duplicate google_sub", `INSERT INTO users (email, google_sub, name) VALUES ('b@x.test', 'g1', 'B')`, uniqueViolation},
 			{"uppercase email", `INSERT INTO users (email, name) VALUES ('B@x.test', 'B')`, checkViolation},
 			{"unknown role", `INSERT INTO users (email, name, role) VALUES ('b@x.test', 'B', 'root')`, checkViolation},
+		})
+}
+
+func TestRefreshTokensConstraints(t *testing.T) {
+	runConstraintCases(t,
+		`INSERT INTO users (id, email, name) VALUES ('00000000-0000-7000-8000-000000000001', 'a@x.test', 'A');
+		 INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ('00000000-0000-7000-8000-000000000001', 'h1', now())`,
+		[]constraintCase{
+			{"second token for a user", `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ('00000000-0000-7000-8000-000000000001', 'h2', now())`, ""},
+			{"duplicate hash", `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ('00000000-0000-7000-8000-000000000001', 'h1', now())`, uniqueViolation},
+			{"unknown user", `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ('00000000-0000-7000-8000-000000000002', 'h2', now())`, foreignKeyViolation},
+			{"missing expiry", `INSERT INTO refresh_tokens (user_id, token_hash) VALUES ('00000000-0000-7000-8000-000000000001', 'h2')`, notNullViolation},
+			{"deleting the user removes tokens", `DELETE FROM users`, ""},
 		})
 }
