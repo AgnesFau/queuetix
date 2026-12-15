@@ -16,6 +16,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
+	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 )
 
@@ -42,10 +43,22 @@ func main() {
 	}
 	defer pool.Close()
 
+	redisclient.UseLogger(log)
+	rdb, err := redisclient.New(cfg.RedisURL, cfg.RedisPassword)
+	if err != nil {
+		log.Error("redis setup failed", "err", err)
+		os.Exit(1)
+	}
+	defer func() { _ = rdb.Close() }()
+
 	addr := fmt.Sprintf(":%d", cfg.HTTPPort)
+	router := server.NewRouter(log,
+		server.HealthCheck{Name: "postgres", Check: pool.Ping},
+		server.HealthCheck{Name: "redis", Check: redisclient.Ping(rdb)},
+	)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           server.NewRouter(log, server.HealthCheck{Name: "postgres", Check: pool.Ping}),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 	}

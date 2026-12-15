@@ -13,9 +13,11 @@ const (
 )
 
 type Config struct {
-	AppEnv      string
-	HTTPPort    int
-	DatabaseURL string
+	AppEnv        string
+	HTTPPort      int
+	DatabaseURL   string
+	RedisURL      string
+	RedisPassword string
 }
 
 func Load() (Config, error) {
@@ -26,9 +28,11 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	r := reader{lookup: lookup}
 
 	cfg := Config{
-		AppEnv:      r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
-		HTTPPort:    r.port("PORT", 8080),
-		DatabaseURL: r.required("DATABASE_URL"),
+		AppEnv:        r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		HTTPPort:      r.port("PORT", 8080),
+		DatabaseURL:   r.required("DATABASE_URL"),
+		RedisURL:      r.required("REDIS_URL"),
+		RedisPassword: r.get("REDIS_PASSWORD"),
 	}
 
 	if len(r.errs) > 0 {
