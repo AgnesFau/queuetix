@@ -11,6 +11,18 @@ const messages: Record<string, string> = {
 
 const fallback = "Terjadi kesalahan. Coba lagi sebentar lagi.";
 
+const googleMessages: Record<string, string> = {
+  google_unavailable: "Login Google belum tersedia. Gunakan email dan password.",
+  google_denied: "Login Google dibatalkan.",
+  google_state: "Login Google kedaluwarsa. Silakan coba lagi.",
+  google_email_unverified: "Email akun Google kamu belum terverifikasi.",
+  google_account_conflict: "Email ini sudah terhubung ke akun Google lain.",
+};
+
+export function googleErrorMessage(code: string | null): string | null {
+  return code && (googleMessages[code] ?? "Login Google gagal. Silakan coba lagi.");
+}
+
 export function errorMessage(err: unknown): string {
   return (err instanceof ApiError && messages[err.code]) || fallback;
 }

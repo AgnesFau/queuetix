@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ApiError } from "./api.ts";
-import { errorMessage } from "./messages.ts";
+import { errorMessage, googleErrorMessage } from "./messages.ts";
 import { validateRegister } from "./validation.ts";
 
 const valid = { name: "Ana", email: "ana@example.com", password: "password1" };
@@ -28,4 +28,10 @@ test("errorMessage maps known codes and falls back", () => {
   assert.match(errorMessage(new ApiError(409, "email_taken", "x")), /sudah terdaftar/);
   assert.match(errorMessage(new ApiError(500, "internal_error", "secret detail")), /Terjadi kesalahan/);
   assert.match(errorMessage(new TypeError("boom")), /Terjadi kesalahan/);
+});
+
+test("googleErrorMessage handles none, known and unknown codes", () => {
+  assert.equal(googleErrorMessage(null), null);
+  assert.match(googleErrorMessage("google_denied") ?? "", /dibatalkan/);
+  assert.match(googleErrorMessage("<script>") ?? "", /^Login Google gagal/);
 });
