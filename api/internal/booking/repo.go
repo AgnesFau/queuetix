@@ -124,6 +124,28 @@ func (r *Repo) OrderDetail(ctx context.Context, userID, id string) (Detail, erro
 	return details[0], nil
 }
 
+func (r *Repo) CancelOrder(ctx context.Context, userID, id string) (string, error) {
+	var status string
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT status FROM orders WHERE user_id = $1 AND id = $2 FOR UPDATE`, userID, id).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock order: %w", err)
+		}
+		if status != StatusPending {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE orders SET status = 'CANCELLED' WHERE id = $1`, id); err != nil {
+			return fmt.Errorf("cancel order: %w", err)
+		}
+		status = StatusCancelled
+		return nil
+	})
+	return status, err
+}
+
 func (r *Repo) OrdersOf(ctx context.Context, userID string, limit int) ([]Detail, error) {
 	return r.details(ctx, `o.user_id = $1 ORDER BY o.created_at DESC, o.id DESC LIMIT $2`, userID, limit)
 }

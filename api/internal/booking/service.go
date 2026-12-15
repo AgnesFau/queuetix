@@ -23,6 +23,7 @@ var (
 	errEventNotFound    = apierr.New(http.StatusNotFound, "event_not_found", "event not found")
 	errCategoryNotFound = apierr.New(http.StatusNotFound, "category_not_found", "ticket category not found")
 	errOrderNotFound    = apierr.New(http.StatusNotFound, "order_not_found", "order not found")
+	errOrderNotPending  = apierr.New(http.StatusConflict, "order_not_pending", "only a pending order can be cancelled")
 	errSoldOut          = apierr.New(http.StatusConflict, "sold_out", "not enough tickets left")
 	errTicketLimit      = apierr.New(http.StatusConflict, "ticket_limit", "each account can buy at most 4 tickets per event")
 	errOrderPending     = apierr.New(http.StatusConflict, "order_pending", "finish or cancel your pending order for this event first")
@@ -124,6 +125,30 @@ func (s *Service) Get(ctx context.Context, userID, id string) (Detail, error) {
 
 func (s *Service) List(ctx context.Context, userID string) ([]Detail, error) {
 	return s.repo.OrdersOf(ctx, userID, maxListedOrders)
+}
+
+func (s *Service) Cancel(ctx context.Context, userID, id string) (Detail, error) {
+	if !uuid.Valid(id) {
+		return Detail{}, errOrderNotFound
+	}
+	id = strings.ToLower(id)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkoutTimeout)
+	defer cancel()
+
+	status, err := s.repo.CancelOrder(ctx, userID, id)
+	if errors.Is(err, errNotFound) {
+		return Detail{}, errOrderNotFound
+	}
+	if err != nil {
+		return Detail{}, err
+	}
+	if status != StatusCancelled {
+		return Detail{}, errOrderNotPending
+	}
+	if _, err := s.stock.Release(ctx, id); err != nil {
+		return Detail{}, err
+	}
+	return s.Get(ctx, userID, id)
 }
 
 func (s *Service) releaseUnused(ctx context.Context, orderID string) {
