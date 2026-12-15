@@ -70,7 +70,7 @@ export function LoginPanel() {
 
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         Belum punya akun?{" "}
-        <Link href="/register" className="font-medium text-foreground underline underline-offset-4">
+        <Link href={withNext("/register", next)} className="font-medium text-foreground underline underline-offset-4">
           Daftar
         </Link>
       </p>
