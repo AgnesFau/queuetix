@@ -100,3 +100,48 @@ func TestOneUserNeverExceedsTheTicketLimit(t *testing.T) {
 	decode[order](t, s.buy(user, 1, 0), http.StatusCreated)
 	s.wantStock(996, 1)
 }
+
+func TestDoubleClickCreatesOneOrder(t *testing.T) {
+	s := newShop(t, 10, 10)
+	user := s.newUsers(1)[0]
+	send := func(int) *httptest.ResponseRecorder {
+		return s.do(user, http.MethodPost, "/orders", "click-1", s.body(1, 1))
+	}
+
+	results := inParallel(50, send)
+	results = append(results, send(0))
+
+	ids := make(map[string]bool)
+	for _, rec := range results {
+		if rec.Code == http.StatusCreated {
+			ids[decode[order](t, rec, http.StatusCreated).ID] = true
+		} else {
+			wantError(t, rec, http.StatusConflict, "request_in_progress")
+		}
+	}
+	if len(ids) != 1 {
+		t.Fatalf("responses mention %d orders, want 1", len(ids))
+	}
+	if n := s.count(`SELECT count(*) FROM orders`); n != 1 {
+		t.Fatalf("%d orders stored, want 1", n)
+	}
+	s.wantStock(9, 9)
+}
+
+func TestDoubleClickWithoutTheRedisLock(t *testing.T) {
+	s := newShop(t, 10, 10)
+	user := s.newUsers(1)[0]
+	results := inParallel(50, func(int) *httptest.ResponseRecorder {
+		s.rdb.Del(t.Context(), "idem:"+user+":click-1")
+		return s.do(user, http.MethodPost, "/orders", "click-1", s.body(1, 1))
+	})
+	for _, rec := range results {
+		if rec.Code != http.StatusCreated && rec.Code != http.StatusConflict {
+			t.Errorf("unexpected response: %d %s", rec.Code, rec.Body)
+		}
+	}
+	if n := s.count(`SELECT count(*) FROM orders`); n != 1 {
+		t.Fatalf("%d orders stored, want 1", n)
+	}
+	s.wantStock(9, 9)
+}
