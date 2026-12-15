@@ -23,6 +23,7 @@ func NewHandler(svc *Service) *Handler {
 func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc, checkout ...gin.HandlerFunc) {
 	r.POST("/orders", append(append([]gin.HandlerFunc{requireUser}, checkout...), h.create)...)
 	r.GET("/orders/:id", requireUser, h.get)
+	r.GET("/me/orders", requireUser, h.list)
 }
 
 type orderResponse struct {
@@ -108,4 +109,17 @@ func (h *Handler) get(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, toDetailResponse(d))
+}
+
+func (h *Handler) list(c *gin.Context) {
+	orders, err := h.svc.List(c.Request.Context(), auth.CurrentUser(c).UserID)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	out := make([]detailResponse, len(orders))
+	for i, d := range orders {
+		out[i] = toDetailResponse(d)
+	}
+	c.JSON(http.StatusOK, gin.H{"orders": out})
 }

@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	maxListedOrders = 50
 	holdDuration    = 10 * time.Minute
 	checkoutTimeout = 15 * time.Second
 	releaseTimeout  = 5 * time.Second
@@ -119,6 +120,10 @@ func (s *Service) Get(ctx context.Context, userID, id string) (Detail, error) {
 		return Detail{}, errOrderNotFound
 	}
 	return d, err
+}
+
+func (s *Service) List(ctx context.Context, userID string) ([]Detail, error) {
+	return s.repo.OrdersOf(ctx, userID, maxListedOrders)
 }
 
 func (s *Service) releaseUnused(ctx context.Context, orderID string) {

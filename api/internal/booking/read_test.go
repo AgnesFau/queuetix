@@ -43,3 +43,23 @@ func TestGetOrder(t *testing.T) {
 	wantError(t, s.do(users[0], http.MethodGet, "/orders/nope", "", ""), http.StatusNotFound, "order_not_found")
 	wantError(t, s.do("", http.MethodGet, path, "", ""), http.StatusUnauthorized, "unauthorized")
 }
+
+func TestListMyOrders(t *testing.T) {
+	s := newShop(t, 10, 10)
+	users := s.newUsers(2)
+	first := decode[order](t, s.buy(users[0], 1, 1), http.StatusCreated)
+	s.event, s.vip, s.fest = s.newEvent(5, 5)
+	second := decode[order](t, s.buy(users[0], 0, 2), http.StatusCreated)
+
+	type list struct {
+		Orders []detail `json:"orders"`
+	}
+	got := decode[list](t, s.do(users[0], http.MethodGet, "/me/orders", "", ""), http.StatusOK).Orders
+	if len(got) != 2 || got[0].ID != second.ID || got[1].ID != first.ID || len(got[0].Items) != 1 || len(got[1].Items) != 2 {
+		t.Fatalf("orders = %+v", got)
+	}
+	if rec := s.do(users[1], http.MethodGet, "/me/orders", "", ""); rec.Body.String() != `{"orders":[]}` {
+		t.Fatalf("other user: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, s.do("", http.MethodGet, "/me/orders", "", ""), http.StatusUnauthorized, "unauthorized")
+}

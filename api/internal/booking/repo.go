@@ -124,6 +124,10 @@ func (r *Repo) OrderDetail(ctx context.Context, userID, id string) (Detail, erro
 	return details[0], nil
 }
 
+func (r *Repo) OrdersOf(ctx context.Context, userID string, limit int) ([]Detail, error) {
+	return r.details(ctx, `o.user_id = $1 ORDER BY o.created_at DESC, o.id DESC LIMIT $2`, userID, limit)
+}
+
 func (r *Repo) details(ctx context.Context, where string, args ...any) ([]Detail, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT o.id::text, o.user_id::text, o.event_id::text, o.status, o.total_amount, o.expires_at, o.created_at,
