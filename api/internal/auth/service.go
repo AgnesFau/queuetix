@@ -109,6 +109,42 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
 	return s.newSession(user, refresh)
 }
 
+func (s *Service) LoginWithGoogle(ctx context.Context, profile GoogleProfile) (Session, error) {
+	email, err := normalizeEmail(profile.Email)
+	if err != nil {
+		return Session{}, err
+	}
+	profile.Email = email
+	profile.Name = googleName(profile)
+
+	refresh := randomToken()
+	hash, expiresAt := hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL)
+	user, err := s.repo.CreateGoogleSession(ctx, profile, hash, expiresAt)
+	if errors.Is(err, errDuplicateUser) {
+		user, err = s.repo.CreateGoogleSession(ctx, profile, hash, expiresAt)
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(user, refresh)
+}
+
+func googleName(profile GoogleProfile) string {
+	name := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, profile.Name))
+	if name == "" {
+		name, _, _ = strings.Cut(profile.Email, "@")
+	}
+	if runes := []rune(name); len(runes) > maxNameLen {
+		name = strings.TrimSpace(string(runes[:maxNameLen]))
+	}
+	return name
+}
+
 func (s *Service) Refresh(ctx context.Context, token string) (Session, error) {
 	refresh := randomToken()
 	user, err := s.repo.RotateRefreshToken(ctx, hashRefreshToken(token), hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL))

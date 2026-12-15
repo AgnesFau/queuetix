@@ -25,6 +25,7 @@ func (h *Handler) Routes(r gin.IRouter) {
 	r.POST("/auth/refresh", h.refresh)
 	r.POST("/auth/logout", h.logout)
 	r.GET("/auth/google", h.googleRedirect)
+	r.GET("/auth/google/callback", h.googleCallback)
 	r.GET("/me", RequireUser(h.svc.tokens), h.me)
 }
 
