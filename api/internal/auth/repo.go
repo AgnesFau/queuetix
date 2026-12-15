@@ -7,16 +7,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 )
 
 const (
 	RoleUser  = "user"
 	RoleAdmin = "admin"
 )
-
-const uniqueViolation = "23505"
 
 var (
 	errDuplicateUser    = errors.New("user already exists")
@@ -50,13 +49,35 @@ func (r *Repo) CreateUser(ctx context.Context, email, name, passwordHash string)
 	user, err := scanUser(r.pool.QueryRow(ctx,
 		`INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING `+userColumns,
 		email, name, passwordHash))
-	if isUniqueViolation(err) {
+	if database.IsUniqueViolation(err) {
 		return User{}, errDuplicateUser
 	}
 	if err != nil {
 		return User{}, fmt.Errorf("insert user: %w", err)
 	}
 	return user, nil
+}
+
+func (r *Repo) UpsertAdmin(ctx context.Context, email, name, passwordHash string) (User, error) {
+	var user User
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var err error
+		user, err = scanUser(tx.QueryRow(ctx,
+			`INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, 'admin')
+			ON CONFLICT (email) DO UPDATE
+			SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash, role = 'admin'
+			RETURNING `+userColumns,
+			email, name, passwordHash))
+		if err != nil {
+			return fmt.Errorf("upsert admin: %w", err)
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`, user.ID); err != nil {
+			return fmt.Errorf("revoke sessions: %w", err)
+		}
+		return nil
+	})
+	return user, err
 }
 
 func (r *Repo) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -168,7 +189,7 @@ func findOrLinkGoogleUser(ctx context.Context, tx pgx.Tx, profile GoogleProfile)
 		user, err = scanUser(tx.QueryRow(ctx,
 			`INSERT INTO users (email, name, google_sub) VALUES ($1, $2, $3) RETURNING `+userColumns,
 			profile.Email, profile.Name, profile.Sub))
-		if isUniqueViolation(err) {
+		if database.IsUniqueViolation(err) {
 			return User{}, errDuplicateUser
 		}
 		if err != nil {
@@ -212,9 +233,4 @@ func scanUser(row pgx.Row) (User, error) {
 	var u User
 	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.PasswordHash, &u.GoogleSub)
 	return u, err
-}
-
-func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolation
 }

@@ -57,6 +57,47 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	return cfg, nil
 }
 
+type SeedEvents struct {
+	DatabaseURL string
+}
+
+func LoadSeedEvents() (SeedEvents, error) {
+	r := reader{lookup: os.LookupEnv}
+	cfg := SeedEvents{DatabaseURL: r.required("DATABASE_URL")}
+	if len(r.errs) > 0 {
+		return SeedEvents{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
+type SeedAdmin struct {
+	DatabaseURL string
+	Email       string
+	Password    string
+	Name        string
+}
+
+func LoadSeedAdmin() (SeedAdmin, error) {
+	return loadSeedAdmin(os.LookupEnv)
+}
+
+func loadSeedAdmin(lookup func(string) (string, bool)) (SeedAdmin, error) {
+	r := reader{lookup: lookup}
+	cfg := SeedAdmin{
+		DatabaseURL: r.required("DATABASE_URL"),
+		Email:       r.required("ADMIN_EMAIL"),
+		Password:    r.required("ADMIN_PASSWORD"),
+		Name:        r.get("ADMIN_NAME"),
+	}
+	if cfg.Name == "" {
+		cfg.Name = "Admin"
+	}
+	if len(r.errs) > 0 {
+		return SeedAdmin{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
 type Error struct {
 	Problems []error
 }

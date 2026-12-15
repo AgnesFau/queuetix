@@ -107,3 +107,34 @@ func TestRefreshTokensConstraints(t *testing.T) {
 			{"deleting the user removes tokens", `DELETE FROM users`, ""},
 		})
 }
+
+const insertEvent = `INSERT INTO events (id, slug, name, venue, starts_at, sale_opens_at, sale_closes_at)
+	VALUES ('00000000-0000-7000-8000-00000000000e', 'e1', 'E', 'V', now() + interval '3 days', now(), now() + interval '2 days')`
+
+func TestEventsConstraints(t *testing.T) {
+	runConstraintCases(t, insertEvent, []constraintCase{
+		{"publish", `UPDATE events SET status = 'PUBLISHED'`, ""},
+		{"duplicate slug", `INSERT INTO events (slug, name, venue, starts_at, sale_opens_at, sale_closes_at) SELECT slug, name, venue, starts_at, sale_opens_at, sale_closes_at FROM events`, uniqueViolation},
+		{"unknown status", `UPDATE events SET status = 'OPEN'`, checkViolation},
+		{"zero admission rate", `UPDATE events SET admission_rate = 0`, checkViolation},
+		{"sale closes before it opens", `UPDATE events SET sale_closes_at = sale_opens_at`, checkViolation},
+		{"sale closes after the show starts", `UPDATE events SET sale_closes_at = starts_at + interval '1 second'`, checkViolation},
+	})
+}
+
+const insertCategory = insertEvent + `;
+	INSERT INTO ticket_categories (id, event_id, name, price, quota, sold)
+	VALUES ('00000000-0000-7000-8000-00000000000c', '00000000-0000-7000-8000-00000000000e', 'Festival', 500000, 10, 9)`
+
+func TestTicketCategoriesConstraints(t *testing.T) {
+	runConstraintCases(t, insertCategory, []constraintCase{
+		{"sell the last ticket", `UPDATE ticket_categories SET sold = sold + 1`, ""},
+		{"free ticket", `UPDATE ticket_categories SET price = 0`, ""},
+		{"oversell", `UPDATE ticket_categories SET sold = sold + 2`, checkViolation},
+		{"quota below sold", `UPDATE ticket_categories SET quota = 8`, checkViolation},
+		{"negative sold", `UPDATE ticket_categories SET sold = -1`, checkViolation},
+		{"zero quota", `UPDATE ticket_categories SET sold = 0, quota = 0`, checkViolation},
+		{"negative price", `UPDATE ticket_categories SET price = -1`, checkViolation},
+		{"unknown event", `UPDATE ticket_categories SET event_id = uuidv7()`, foreignKeyViolation},
+	})
+}

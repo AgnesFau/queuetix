@@ -20,7 +20,16 @@ beforeEach(() => {
   process.env.API_INTERNAL_URL = "http://api.test:8080/";
 });
 
+function stubBrowser() {
+  Reflect.set(globalThis, "window", {});
+  Object.defineProperty(navigator, "locks", {
+    configurable: true,
+    value: { request: (_name: string, run: () => unknown) => Promise.resolve().then(run) },
+  });
+}
+
 afterEach(() => {
+  Reflect.deleteProperty(navigator, "locks");
   globalThis.fetch = realFetch;
   Reflect.deleteProperty(globalThis, "window");
 });
@@ -115,4 +124,52 @@ test("missing API_INTERNAL_URL fails clearly on the server", async () => {
   delete process.env.API_INTERNAL_URL;
 
   await assert.rejects(api("/x"), /API_INTERNAL_URL is required/);
+});
+
+const unauthorized = () => Response.json({ code: "unauthorized", message: "login required" }, { status: 401 });
+
+function stubSession(initiallyValid: boolean, canRefresh: boolean) {
+  let valid = initiallyValid;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, init: init ?? {} });
+    if (url.endsWith("/auth/refresh")) {
+      valid = canRefresh;
+      return canRefresh ? Response.json({}) : unauthorized();
+    }
+    return valid ? Response.json({ ok: true }) : unauthorized();
+  };
+}
+
+test("browser refreshes an expired session once and retries", async () => {
+  stubBrowser();
+  stubSession(false, true);
+
+  const results = await Promise.all([api("/me"), api("/me/orders"), api("/me/tickets")]);
+
+  assert.deepEqual(results, [{ ok: true }, { ok: true }, { ok: true }]);
+  assert.equal(calls.filter((c) => c.url.endsWith("/auth/refresh")).length, 1);
+});
+
+test("browser reports unauthorized when the refresh fails", async () => {
+  stubBrowser();
+  stubSession(false, false);
+
+  await assert.rejects(api("/me"), { code: "unauthorized" });
+  assert.deepEqual(calls.map((c) => c.url), ["/api/me", "/api/auth/refresh"]);
+});
+
+test("wrong credentials do not trigger a refresh", async () => {
+  stubBrowser();
+  stubFetch(() => Response.json({ code: "invalid_credentials", message: "x" }, { status: 401 }));
+
+  await assert.rejects(api("/auth/login", { method: "POST" }), { code: "invalid_credentials" });
+  assert.equal(calls.length, 1);
+});
+
+test("server calls never refresh", async () => {
+  stubSession(false, true);
+
+  await assert.rejects(api("/me"), { code: "unauthorized" });
+  assert.equal(calls.length, 1);
 });

@@ -6,9 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
+	"github.com/AgnesFau/queuetix/api/internal/platform/request"
 )
-
-const maxBodyBytes = 16 << 10
 
 type Handler struct {
 	svc    *Service
@@ -42,7 +41,7 @@ func toResponse(u User) userResponse {
 
 func (h *Handler) register(c *gin.Context) {
 	var in RegisterInput
-	if !bindJSON(c, &in) {
+	if !request.BindJSON(c, &in) {
 		return
 	}
 	user, err := h.svc.Register(c.Request.Context(), in)
@@ -55,7 +54,7 @@ func (h *Handler) register(c *gin.Context) {
 
 func (h *Handler) login(c *gin.Context) {
 	var in LoginInput
-	if !bindJSON(c, &in) {
+	if !request.BindJSON(c, &in) {
 		return
 	}
 	session, err := h.svc.Login(c.Request.Context(), in)
@@ -100,13 +99,4 @@ func (h *Handler) me(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, toResponse(user))
-}
-
-func bindJSON(c *gin.Context, dst any) bool {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
-	if err := c.ShouldBindJSON(dst); err != nil {
-		apierr.Respond(c, apierr.Invalid("request body is not valid JSON"))
-		return false
-	}
-	return true
 }

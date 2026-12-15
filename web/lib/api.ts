@@ -41,7 +41,38 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, "unknown_error", `request failed with status ${res.status}`);
 }
 
+let refreshing: Promise<void> | null = null;
+
+async function rotateTokens(): Promise<void> {
+  await navigator.locks.request("queuetix-refresh", async () => {
+    await request("/auth/refresh", { method: "POST" });
+  });
+}
+
+function refreshSession(): Promise<void> {
+  refreshing ??= rotateTokens().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+function isUnauthorized(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "unauthorized";
+}
+
 export async function api<T = void>(path: `/${string}`, options: ApiOptions = {}): Promise<T> {
+  try {
+    return await request<T>(path, options);
+  } catch (err) {
+    if (typeof window === "undefined" || !isUnauthorized(err)) {
+      throw err;
+    }
+    await refreshSession();
+    return request<T>(path, options);
+  }
+}
+
+async function request<T>(path: `/${string}`, options: ApiOptions): Promise<T> {
   const { body, cookie, headers: initHeaders, ...init } = options;
   const url = baseUrl() + path;
 

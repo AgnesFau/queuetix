@@ -1,0 +1,166 @@
+package event
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
+	"github.com/AgnesFau/queuetix/api/internal/platform/request"
+)
+
+const (
+	maxNameLen           = 150
+	defaultAdmissionRate = 200
+	maxAdmissionRate     = 10_000
+	slugAttempts         = 5
+)
+
+var (
+	errEventNotFound    = apierr.New(http.StatusNotFound, "event_not_found", "event not found")
+	errAlreadyPublished = apierr.New(http.StatusConflict, "event_already_published", "event is already published")
+	errNoCategories     = apierr.New(http.StatusConflict, "event_has_no_categories", "add at least one ticket category before publishing")
+	errEventPublished   = apierr.New(http.StatusConflict, "event_published", "this can no longer be changed after the event is published")
+)
+
+type Service struct {
+	repo *Repo
+}
+
+func NewService(repo *Repo) *Service {
+	return &Service{repo: repo}
+}
+
+type CreateInput struct {
+	Name          string    `json:"name"`
+	Venue         string    `json:"venue"`
+	StartsAt      time.Time `json:"starts_at"`
+	SaleOpensAt   time.Time `json:"sale_opens_at"`
+	SaleClosesAt  time.Time `json:"sale_closes_at"`
+	AdmissionRate *int      `json:"admission_rate"`
+}
+
+func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
+	e := Event{
+		Name:          in.Name,
+		Venue:         in.Venue,
+		StartsAt:      in.StartsAt,
+		SaleOpensAt:   in.SaleOpensAt,
+		SaleClosesAt:  in.SaleClosesAt,
+		AdmissionRate: defaultAdmissionRate,
+	}
+	if in.AdmissionRate != nil {
+		e.AdmissionRate = *in.AdmissionRate
+	}
+	if err := e.normalize(); err != nil {
+		return Event{}, err
+	}
+
+	slug := slugify(e.Name)
+	e.Slug = slug
+	for range slugAttempts {
+		created, err := s.repo.CreateEvent(ctx, e)
+		if !errors.Is(err, errSlugTaken) {
+			return created, err
+		}
+		e.Slug = withSuffix(slug)
+	}
+	return Event{}, errSlugTaken
+}
+
+type UpdateInput struct {
+	Name          *string    `json:"name"`
+	Venue         *string    `json:"venue"`
+	StartsAt      *time.Time `json:"starts_at"`
+	SaleOpensAt   *time.Time `json:"sale_opens_at"`
+	SaleClosesAt  *time.Time `json:"sale_closes_at"`
+	AdmissionRate *int       `json:"admission_rate"`
+}
+
+func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Event, error) {
+	e, err := s.repo.UpdateEvent(ctx, id, func(e *Event) error {
+		before := *e
+		set(&e.Name, in.Name)
+		set(&e.Venue, in.Venue)
+		set(&e.StartsAt, in.StartsAt)
+		set(&e.SaleOpensAt, in.SaleOpensAt)
+		set(&e.SaleClosesAt, in.SaleClosesAt)
+		set(&e.AdmissionRate, in.AdmissionRate)
+
+		datesChanged := !e.StartsAt.Equal(before.StartsAt) || !e.SaleOpensAt.Equal(before.SaleOpensAt) ||
+			!e.SaleClosesAt.Equal(before.SaleClosesAt)
+		if before.Status != StatusDraft && datesChanged {
+			return errEventPublished
+		}
+		return e.normalize()
+	})
+	if errors.Is(err, errNotFound) {
+		return Event{}, errEventNotFound
+	}
+	return e, err
+}
+
+func (s *Service) List(ctx context.Context) ([]Event, error) {
+	return s.repo.ListEvents(ctx)
+}
+
+func (s *Service) Publish(ctx context.Context, id string) (Event, error) {
+	e, err := s.repo.PublishEvent(ctx, id, func(e Event) error {
+		if e.Status != StatusDraft {
+			return errAlreadyPublished
+		}
+		if len(e.Categories) == 0 {
+			return errNoCategories
+		}
+		return nil
+	})
+	if errors.Is(err, errNotFound) {
+		return Event{}, errEventNotFound
+	}
+	return e, err
+}
+
+func (s *Service) Published(ctx context.Context) ([]Event, error) {
+	return s.repo.PublishedEvents(ctx)
+}
+
+func (s *Service) PublishedBySlug(ctx context.Context, slug string) (Event, error) {
+	if !validSlug(slug) {
+		return Event{}, errEventNotFound
+	}
+	e, err := s.repo.EventBySlug(ctx, slug)
+	if errors.Is(err, errNotFound) || (err == nil && e.Status != StatusPublished) {
+		return Event{}, errEventNotFound
+	}
+	return e, err
+}
+
+func set[T any](dst *T, src *T) {
+	if src != nil {
+		*dst = *src
+	}
+}
+
+func (e *Event) normalize() error {
+	var ok bool
+	if e.Name, ok = request.CleanText(e.Name, maxNameLen); !ok {
+		return apierr.Invalid("name must be 1 to 150 characters")
+	}
+	if e.Venue, ok = request.CleanText(e.Venue, maxNameLen); !ok {
+		return apierr.Invalid("venue must be 1 to 150 characters")
+	}
+	if e.StartsAt.IsZero() || e.SaleOpensAt.IsZero() || e.SaleClosesAt.IsZero() {
+		return apierr.Invalid("starts_at, sale_opens_at and sale_closes_at are required")
+	}
+	if !e.SaleOpensAt.Before(e.SaleClosesAt) {
+		return apierr.Invalid("sale_opens_at must be before sale_closes_at")
+	}
+	if e.SaleClosesAt.After(e.StartsAt) {
+		return apierr.Invalid("sale_closes_at must not be after starts_at")
+	}
+	if e.AdmissionRate < 1 || e.AdmissionRate > maxAdmissionRate {
+		return apierr.Invalid("admission_rate must be between 1 and 10000")
+	}
+	return nil
+}
