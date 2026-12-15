@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { TextField } from "@/components/text-field";
 import { login, register } from "@/lib/auth";
 import { errorMessage } from "@/lib/messages";
+import { safeNext, withNext } from "@/lib/next-path";
 import { setSessionUser } from "@/lib/session";
 import { type FieldErrors, type RegisterFields, validateRegister } from "@/lib/validation";
 
@@ -45,11 +46,12 @@ export function RegisterForm() {
       return;
     }
     form.reset();
+    const next = safeNext(new URLSearchParams(window.location.search).get("next"));
     try {
       setSessionUser(await login(input));
-      router.replace("/");
+      router.replace(next);
     } catch {
-      router.replace("/login");
+      router.replace(withNext("/login", next));
     } finally {
       setPending(false);
     }
