@@ -109,3 +109,11 @@ func (s *Stock) Hold(ctx context.Context, h Hold) error {
 		return fmt.Errorf("hold stock: %v", result)
 	}
 }
+
+func (s *Stock) Release(ctx context.Context, orderID string) (bool, error) {
+	released, err := lua.Release.Run(ctx, s.rdb, []string{holdKey(orderID), expiryKey}, orderID).Bool()
+	if err != nil {
+		return false, fmt.Errorf("release stock: %w", err)
+	}
+	return released, nil
+}

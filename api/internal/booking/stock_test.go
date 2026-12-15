@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -176,4 +178,81 @@ func TestHoldRejectsInvalidQuantity(t *testing.T) {
 		}
 	}
 	f.wantInt(stockKey(f.event, f.catA), 5)
+}
+
+func (f *stockFixture) wantNoHold(order string) {
+	f.t.Helper()
+	ctx := context.Background()
+	if f.rdb.Exists(ctx, holdKey(order)).Val() != 0 {
+		f.t.Error("hold record still exists")
+	}
+	if err := f.rdb.ZScore(ctx, expiryKey, order).Err(); err != redis.Nil {
+		f.t.Errorf("order is still in %s (%v)", expiryKey, err)
+	}
+}
+
+func TestReleaseRestoresStockOnce(t *testing.T) {
+	f := newStockFixture(t, 5, 7)
+	user := uuid.NewV7()
+	order, err := f.hold(user, 1, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i, want := range []bool{true, false} {
+		released, err := f.stock.Release(context.Background(), order)
+		if err != nil || released != want {
+			t.Fatalf("release %d = %v, %v", i+1, released, err)
+		}
+	}
+
+	f.wantState(user, 5, 7, 0, 0, "")
+	f.wantNoHold(order)
+	if _, err := f.hold(user, 2, 2); err != nil {
+		t.Fatalf("hold after release: %v", err)
+	}
+}
+
+func TestReleaseKeepsEarlierPurchasesAndNewerOrder(t *testing.T) {
+	f := newStockFixture(t, 5, 5)
+	ctx := context.Background()
+	user := uuid.NewV7()
+	f.rdb.Set(ctx, boughtKey(f.event, user), 2, 0)
+	order, err := f.hold(user, 2, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.rdb.Set(ctx, pendingKey(f.event, user), "newer", 0)
+
+	if _, err := f.stock.Release(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+	f.wantState(user, 5, 5, 0, 2, "newer")
+}
+
+func TestReleaseInParallel(t *testing.T) {
+	f := newStockFixture(t, 5, 5)
+	user := uuid.NewV7()
+	order, err := f.hold(user, 3, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var released atomic.Int32
+	for range 50 {
+		wg.Go(func() {
+			ok, err := f.stock.Release(context.Background(), order)
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				released.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if released.Load() != 1 {
+		t.Fatalf("released %d times, want 1", released.Load())
+	}
+	f.wantState(user, 5, 5, 0, 0, "")
 }
