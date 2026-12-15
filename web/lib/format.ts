@@ -1,0 +1,20 @@
+const timeZone = "Asia/Jakarta";
+
+const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
+const date = new Intl.DateTimeFormat("id-ID", {
+  timeZone,
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+const time = new Intl.DateTimeFormat("id-ID", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+export function formatRupiah(amount: number): string {
+  return amount === 0 ? "Gratis" : rupiah.format(amount);
+}
+
+export function formatDateTime(iso: string): string {
+  const value = new Date(iso);
+  return `${date.format(value)}, ${time.format(value)} WIB`;
+}
