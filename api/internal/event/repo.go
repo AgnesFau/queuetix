@@ -99,6 +99,27 @@ func (r *Repo) ListEvents(ctx context.Context) ([]Event, error) {
 	return events, nil
 }
 
+func (r *Repo) CreateCategory(ctx context.Context, c Category, check func(e Event) error) (Category, error) {
+	var created Category
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		e, err := lockEvent(ctx, tx, c.EventID)
+		if err != nil {
+			return err
+		}
+		if err := check(e); err != nil {
+			return err
+		}
+		created, err = scanCategory(tx.QueryRow(ctx,
+			`INSERT INTO ticket_categories (event_id, name, price, quota) VALUES ($1, $2, $3, $4) RETURNING `+categoryColumns,
+			c.EventID, c.Name, c.Price, c.Quota))
+		if err != nil {
+			return fmt.Errorf("insert category: %w", err)
+		}
+		return nil
+	})
+	return created, err
+}
+
 func (r *Repo) categories(ctx context.Context, eventIDs []string) (map[string][]Category, error) {
 	rows, err := r.pool.Query(ctx,
 		`SELECT `+categoryColumns+` FROM ticket_categories WHERE event_id = ANY($1::uuid[]) ORDER BY price DESC, created_at, id`, eventIDs)

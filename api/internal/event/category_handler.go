@@ -1,0 +1,27 @@
+package event
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
+	"github.com/AgnesFau/queuetix/api/internal/platform/request"
+)
+
+func (h *Handler) createCategory(c *gin.Context) {
+	eventID, ok := pathID(c, "id", errEventNotFound)
+	if !ok {
+		return
+	}
+	var in CategoryInput
+	if !request.BindJSON(c, &in) {
+		return
+	}
+	created, err := h.svc.CreateCategory(c.Request.Context(), eventID, in)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, toAdminCategory(created))
+}
