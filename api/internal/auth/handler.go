@@ -1,0 +1,56 @@
+package auth
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
+)
+
+const maxBodyBytes = 16 << 10
+
+type Handler struct {
+	svc *Service
+}
+
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+func (h *Handler) Routes(r gin.IRouter) {
+	r.POST("/auth/register", h.register)
+}
+
+type userResponse struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	Role  string `json:"role"`
+}
+
+func toResponse(u User) userResponse {
+	return userResponse{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role}
+}
+
+func (h *Handler) register(c *gin.Context) {
+	var in RegisterInput
+	if !bindJSON(c, &in) {
+		return
+	}
+	user, err := h.svc.Register(c.Request.Context(), in)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, toResponse(user))
+}
+
+func bindJSON(c *gin.Context, dst any) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBodyBytes)
+	if err := c.ShouldBindJSON(dst); err != nil {
+		apierr.Respond(c, apierr.Invalid("request body is not valid JSON"))
+		return false
+	}
+	return true
+}

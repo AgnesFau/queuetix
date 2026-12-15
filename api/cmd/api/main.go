@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/AgnesFau/queuetix/api/internal/auth"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
@@ -60,6 +61,8 @@ func main() {
 		log.Error("router setup failed", "err", err)
 		os.Exit(1)
 	}
+	auth.NewHandler(auth.NewService(auth.NewRepo(pool))).Routes(router)
+
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           router,
