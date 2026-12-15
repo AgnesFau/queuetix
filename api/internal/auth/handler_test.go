@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/AgnesFau/queuetix/api/internal/platform/request"
 	"github.com/AgnesFau/queuetix/api/internal/platform/testdb"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 )
@@ -132,7 +133,7 @@ func TestRegisterValidation(t *testing.T) {
 		{"password over bcrypt limit", `{"email":"a@x.test","password":"` + strings.Repeat("a", 73) + `","name":"Ana"}`},
 		{"blank name", `{"email":"a@x.test","password":"password1","name":"  "}`},
 		{"control character in name", `{"email":"a@x.test","password":"password1","name":"A\u0000"}`},
-		{"body too large", `{"email":"a@x.test","password":"password1","name":"` + strings.Repeat("a", maxBodyBytes) + `"}`},
+		{"body too large", `{"email":"a@x.test","password":"password1","name":"` + strings.Repeat("a", request.MaxBodyBytes) + `"}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

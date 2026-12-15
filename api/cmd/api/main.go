@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
+	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
@@ -61,7 +62,8 @@ func main() {
 		log.Error("router setup failed", "err", err)
 		os.Exit(1)
 	}
-	authService, err := auth.NewService(auth.NewRepo(pool), auth.NewTokenIssuer(cfg.JWTSecret))
+	tokens := auth.NewTokenIssuer(cfg.JWTSecret)
+	authService, err := auth.NewService(auth.NewRepo(pool), tokens)
 	if err != nil {
 		log.Error("auth setup failed", "err", err)
 		os.Exit(1)
@@ -75,6 +77,9 @@ func main() {
 		log.Warn("google login is disabled, GOOGLE_CLIENT_ID is not set")
 	}
 	auth.NewHandler(authService, google).Routes(router)
+
+	events := event.NewHandler(event.NewService(event.NewRepo(pool)))
+	events.AdminRoutes(router.Group("/admin", auth.RequireUser(tokens), auth.RequireAdmin()))
 
 	srv := &http.Server{
 		Addr:              addr,
