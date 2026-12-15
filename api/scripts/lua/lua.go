@@ -6,7 +6,14 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-//go:embed load.lua
-var load string
+var (
+	//go:embed load.lua
+	load string
+	//go:embed hold.lua
+	hold string
+)
 
-var Load = redis.NewScript(load)
+var (
+	Load = redis.NewScript(load)
+	Hold = redis.NewScript(hold)
+)

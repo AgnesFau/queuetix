@@ -2,7 +2,10 @@ package booking
 
 import (
 	"context"
+	"errors"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
@@ -50,4 +53,127 @@ func TestLoadOverwritesStock(t *testing.T) {
 	}
 	f.wantInt(stockKey(f.event, f.catA), 9)
 	f.wantInt(stockKey(f.event, f.catB), 7)
+}
+
+func (f *stockFixture) hold(user string, a, b int) (string, error) {
+	f.t.Helper()
+	h := Hold{OrderID: uuid.NewV7(), EventID: f.event, UserID: user, Items: map[string]int{}, ExpiresAt: time.Now().Add(10 * time.Minute)}
+	if a > 0 {
+		h.Items[f.catA] = a
+	}
+	if b > 0 {
+		h.Items[f.catB] = b
+	}
+	return h.OrderID, f.stock.Hold(context.Background(), h)
+}
+
+func (f *stockFixture) wantState(user string, a, b, active, bought int, pending string) {
+	f.t.Helper()
+	f.wantInt(stockKey(f.event, f.catA), a)
+	f.wantInt(stockKey(f.event, f.catB), b)
+	f.wantInt(activeKey(f.event), active)
+	f.wantInt(boughtKey(f.event, user), bought)
+	if got := f.rdb.Get(context.Background(), pendingKey(f.event, user)).Val(); got != pending {
+		f.t.Errorf("pending = %q, want %q", got, pending)
+	}
+}
+
+func TestHoldSucceeds(t *testing.T) {
+	f := newStockFixture(t, 5, 7)
+	user := uuid.NewV7()
+
+	order, err := f.hold(user, 1, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.wantState(user, 4, 4, 1, 4, order)
+	record := f.rdb.HGetAll(context.Background(), holdKey(order)).Val()
+	if record["event"] != f.event || record["user"] != user || record["item:"+f.catA] != "1" || record["item:"+f.catB] != "3" {
+		t.Fatalf("hold record = %v", record)
+	}
+	score, err := f.rdb.ZScore(context.Background(), expiryKey, order).Result()
+	if err != nil || strconv.FormatInt(int64(score), 10) != record["expires_at"] {
+		t.Fatalf("expiry score = %v (%v), record = %v", score, err, record)
+	}
+}
+
+func TestHoldIsSafeToRetry(t *testing.T) {
+	f := newStockFixture(t, 5, 5)
+	h := Hold{OrderID: uuid.NewV7(), EventID: f.event, UserID: uuid.NewV7(), Items: map[string]int{f.catA: 2}, ExpiresAt: time.Now()}
+	for range 2 {
+		if err := f.stock.Hold(context.Background(), h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.wantState(h.UserID, 3, 5, 1, 2, h.OrderID)
+}
+
+func TestHoldRejectedChangesNothing(t *testing.T) {
+	tests := []struct {
+		name    string
+		a, b    int
+		prepare func(f *stockFixture, user string)
+		want    error
+		bought  int
+	}{
+		{"one category is sold out", 1, 3, nil, ErrSoldOut, 0},
+		{"more than four tickets", 3, 2, nil, ErrTicketLimit, 0},
+		{"limit counts earlier purchases", 2, 0, func(f *stockFixture, user string) {
+			f.rdb.Set(context.Background(), boughtKey(f.event, user), 3, 0)
+		}, ErrTicketLimit, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newStockFixture(t, 5, 2)
+			user := uuid.NewV7()
+			if tt.prepare != nil {
+				tt.prepare(f, user)
+			}
+			order, err := f.hold(user, tt.a, tt.b)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			f.wantState(user, 5, 2, 0, tt.bought, "")
+			if f.rdb.Exists(context.Background(), holdKey(order)).Val() != 0 {
+				t.Fatal("rejected hold left a record")
+			}
+		})
+	}
+}
+
+func TestHoldRejectsSecondPendingOrder(t *testing.T) {
+	f := newStockFixture(t, 5, 5)
+	user := uuid.NewV7()
+	order, err := f.hold(user, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.hold(user, 1, 0); !errors.Is(err, ErrOrderPending) {
+		t.Fatalf("err = %v, want ErrOrderPending", err)
+	}
+	f.wantState(user, 4, 5, 1, 1, order)
+	if _, err := f.hold(uuid.NewV7(), 1, 0); err != nil {
+		t.Fatalf("another user: %v", err)
+	}
+}
+
+func TestHoldFailsWhenStockWasNeverLoaded(t *testing.T) {
+	f := newStockFixture(t, 5, 5)
+	f.event = uuid.NewV7()
+	_, err := f.hold(uuid.NewV7(), 1, 0)
+	if err == nil || errors.Is(err, ErrSoldOut) {
+		t.Fatalf("err = %v, want an internal error", err)
+	}
+}
+
+func TestHoldRejectsInvalidQuantity(t *testing.T) {
+	f := newStockFixture(t, 5, 5)
+	for _, items := range []map[string]int{nil, {f.catA: 0}, {f.catA: -1}} {
+		err := f.stock.Hold(context.Background(), Hold{OrderID: uuid.NewV7(), EventID: f.event, UserID: uuid.NewV7(), Items: items})
+		if err == nil {
+			t.Errorf("items %v accepted", items)
+		}
+	}
+	f.wantInt(stockKey(f.event, f.catA), 5)
 }
