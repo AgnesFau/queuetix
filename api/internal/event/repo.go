@@ -14,6 +14,7 @@ import (
 var (
 	errSlugTaken = errors.New("slug already used")
 	errNotFound  = errors.New("not found")
+	errInUse     = errors.New("still referenced")
 )
 
 const eventColumns = `id::text, slug, name, venue, starts_at, sale_opens_at, sale_closes_at, admission_rate, status, created_at`
@@ -139,6 +140,31 @@ func (r *Repo) UpdateCategory(ctx context.Context, id string, change func(e Even
 		return nil
 	})
 	return updated, err
+}
+
+func (r *Repo) DeleteCategory(ctx context.Context, id string, check func(e Event, remaining int) error) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		e, _, err := lockCategory(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		var remaining int
+		err = tx.QueryRow(ctx, `SELECT count(*) FROM ticket_categories WHERE event_id = $1 AND id <> $2`, e.ID, id).Scan(&remaining)
+		if err != nil {
+			return fmt.Errorf("count categories: %w", err)
+		}
+		if err := check(e, remaining); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM ticket_categories WHERE id = $1`, id)
+		if database.IsForeignKeyViolation(err) {
+			return errInUse
+		}
+		if err != nil {
+			return fmt.Errorf("delete category: %w", err)
+		}
+		return nil
+	})
 }
 
 func lockCategory(ctx context.Context, tx pgx.Tx, id string) (Event, Category, error) {

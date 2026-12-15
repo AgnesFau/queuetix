@@ -61,3 +61,22 @@ func TestUpdateCategory(t *testing.T) {
 	api.exec(`UPDATE events SET status = 'PUBLISHED'`)
 	wantError(t, api.admin(http.MethodPatch, path, `{"price":300}`), http.StatusConflict, "event_published")
 }
+
+func TestDeleteCategory(t *testing.T) {
+	api := newTestAPI(t)
+	e := api.createEvent()
+	first := "/admin/categories/" + api.createCategory(e.ID, `{"name":"A","price":1,"quota":1}`).ID
+	second := "/admin/categories/" + api.createCategory(e.ID, `{"name":"B","price":1,"quota":1}`).ID
+
+	if rec := api.admin(http.MethodDelete, first, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, api.admin(http.MethodDelete, first, ""), http.StatusNotFound, "category_not_found")
+
+	api.exec(`CREATE TABLE uses_category (category_id UUID REFERENCES ticket_categories (id))`)
+	api.exec(`INSERT INTO uses_category SELECT id FROM ticket_categories`)
+	wantError(t, api.admin(http.MethodDelete, second, ""), http.StatusConflict, "category_has_orders")
+	api.exec(`DROP TABLE uses_category`)
+	api.exec(`UPDATE events SET status = 'PUBLISHED'`)
+	wantError(t, api.admin(http.MethodDelete, second, ""), http.StatusConflict, "last_category")
+}

@@ -16,8 +16,10 @@ const (
 )
 
 var (
-	errCategoryNotFound = apierr.New(http.StatusNotFound, "category_not_found", "ticket category not found")
-	errQuotaBelowSold   = apierr.New(http.StatusConflict, "quota_below_sold", "quota cannot be lower than the tickets already sold")
+	errCategoryNotFound  = apierr.New(http.StatusNotFound, "category_not_found", "ticket category not found")
+	errCategoryHasOrders = apierr.New(http.StatusConflict, "category_has_orders", "a category with orders cannot be deleted")
+	errLastCategory      = apierr.New(http.StatusConflict, "last_category", "a published event needs at least one category")
+	errQuotaBelowSold    = apierr.New(http.StatusConflict, "quota_below_sold", "quota cannot be lower than the tickets already sold")
 )
 
 type CategoryInput struct {
@@ -73,6 +75,22 @@ func (s *Service) UpdateCategory(ctx context.Context, id string, in UpdateCatego
 		return Category{}, errCategoryNotFound
 	}
 	return updated, err
+}
+
+func (s *Service) DeleteCategory(ctx context.Context, id string) error {
+	err := s.repo.DeleteCategory(ctx, id, func(e Event, remaining int) error {
+		if e.Status != StatusDraft && remaining == 0 {
+			return errLastCategory
+		}
+		return nil
+	})
+	switch {
+	case errors.Is(err, errNotFound):
+		return errCategoryNotFound
+	case errors.Is(err, errInUse):
+		return errCategoryHasOrders
+	}
+	return err
 }
 
 func (c *Category) normalize() error {

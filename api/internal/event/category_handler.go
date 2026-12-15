@@ -42,3 +42,15 @@ func (h *Handler) updateCategory(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, toAdminCategory(updated))
 }
+
+func (h *Handler) deleteCategory(c *gin.Context) {
+	id, ok := pathID(c, "id", errCategoryNotFound)
+	if !ok {
+		return
+	}
+	if err := h.svc.DeleteCategory(c.Request.Context(), id); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
