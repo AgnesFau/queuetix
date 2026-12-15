@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { TextField } from "@/components/text-field";
 import { login, register } from "@/lib/auth";
 import { errorMessage } from "@/lib/messages";
+import { setSessionUser } from "@/lib/session";
 import { type FieldErrors, type RegisterFields, validateRegister } from "@/lib/validation";
 
 export function RegisterForm() {
@@ -45,7 +46,7 @@ export function RegisterForm() {
     }
     form.reset();
     try {
-      await login(input);
+      setSessionUser(await login(input));
       router.replace("/");
     } catch {
       router.replace("/login");

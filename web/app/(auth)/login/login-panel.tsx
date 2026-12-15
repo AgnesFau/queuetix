@@ -10,6 +10,7 @@ import { TextField } from "@/components/text-field";
 import { login } from "@/lib/auth";
 import { errorMessage, googleErrorMessage } from "@/lib/messages";
 import { safeNext, withNext } from "@/lib/next-path";
+import { setSessionUser } from "@/lib/session";
 
 export function LoginPanel() {
   const router = useRouter();
@@ -35,7 +36,7 @@ export function LoginPanel() {
     setFormError(null);
     setPending(true);
     try {
-      await login({ email, password });
+      setSessionUser(await login({ email, password }));
       form.reset();
       router.replace(next);
     } catch (err) {
