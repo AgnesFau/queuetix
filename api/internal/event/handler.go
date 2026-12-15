@@ -23,6 +23,7 @@ func (h *Handler) AdminRoutes(r gin.IRouter) {
 	r.GET("/events", h.list)
 	r.POST("/events", h.create)
 	r.PATCH("/events/:id", h.update)
+	r.POST("/events/:id/publish", h.publish)
 	r.POST("/events/:id/categories", h.createCategory)
 	r.PATCH("/categories/:id", h.updateCategory)
 	r.DELETE("/categories/:id", h.deleteCategory)
@@ -105,6 +106,19 @@ func (h *Handler) update(c *gin.Context) {
 		return
 	}
 	e, err := h.svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toAdminResponse(e))
+}
+
+func (h *Handler) publish(c *gin.Context) {
+	id, ok := pathID(c, "id", errEventNotFound)
+	if !ok {
+		return
+	}
+	e, err := h.svc.Publish(c.Request.Context(), id)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

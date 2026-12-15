@@ -65,6 +65,31 @@ func (r *Repo) UpdateEvent(ctx context.Context, id string, change func(e *Event)
 	return updated, err
 }
 
+func (r *Repo) PublishEvent(ctx context.Context, id string, check func(e Event) error) (Event, error) {
+	var published Event
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		e, err := lockEvent(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		categories, err := categoriesOf(ctx, tx, []string{id})
+		if err != nil {
+			return err
+		}
+		e.Categories = categories[id]
+		if err := check(e); err != nil {
+			return err
+		}
+		published, err = scanEvent(tx.QueryRow(ctx,
+			`UPDATE events SET status = 'PUBLISHED' WHERE id = $1 RETURNING `+eventColumns, id))
+		if err != nil {
+			return fmt.Errorf("publish event: %w", err)
+		}
+		return nil
+	})
+	return published, err
+}
+
 func lockEvent(ctx context.Context, tx pgx.Tx, id string) (Event, error) {
 	e, err := scanEvent(tx.QueryRow(ctx, `SELECT `+eventColumns+` FROM events WHERE id = $1 FOR UPDATE`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -90,7 +115,7 @@ func (r *Repo) ListEvents(ctx context.Context) ([]Event, error) {
 	for i, e := range events {
 		ids[i] = e.ID
 	}
-	categories, err := r.categories(ctx, ids)
+	categories, err := categoriesOf(ctx, r.pool, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -190,8 +215,12 @@ func lockCategory(ctx context.Context, tx pgx.Tx, id string) (Event, Category, e
 	return e, c, nil
 }
 
-func (r *Repo) categories(ctx context.Context, eventIDs []string) (map[string][]Category, error) {
-	rows, err := r.pool.Query(ctx,
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func categoriesOf(ctx context.Context, db querier, eventIDs []string) (map[string][]Category, error) {
+	rows, err := db.Query(ctx,
 		`SELECT `+categoryColumns+` FROM ticket_categories WHERE event_id = ANY($1::uuid[]) ORDER BY price DESC, created_at, id`, eventIDs)
 	if err != nil {
 		return nil, fmt.Errorf("select categories: %w", err)

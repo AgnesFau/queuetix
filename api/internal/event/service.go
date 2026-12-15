@@ -18,8 +18,10 @@ const (
 )
 
 var (
-	errEventNotFound  = apierr.New(http.StatusNotFound, "event_not_found", "event not found")
-	errEventPublished = apierr.New(http.StatusConflict, "event_published", "this can no longer be changed after the event is published")
+	errEventNotFound    = apierr.New(http.StatusNotFound, "event_not_found", "event not found")
+	errAlreadyPublished = apierr.New(http.StatusConflict, "event_already_published", "event is already published")
+	errNoCategories     = apierr.New(http.StatusConflict, "event_has_no_categories", "add at least one ticket category before publishing")
+	errEventPublished   = apierr.New(http.StatusConflict, "event_published", "this can no longer be changed after the event is published")
 )
 
 type Service struct {
@@ -101,6 +103,22 @@ func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Event,
 
 func (s *Service) List(ctx context.Context) ([]Event, error) {
 	return s.repo.ListEvents(ctx)
+}
+
+func (s *Service) Publish(ctx context.Context, id string) (Event, error) {
+	e, err := s.repo.PublishEvent(ctx, id, func(e Event) error {
+		if e.Status != StatusDraft {
+			return errAlreadyPublished
+		}
+		if len(e.Categories) == 0 {
+			return errNoCategories
+		}
+		return nil
+	})
+	if errors.Is(err, errNotFound) {
+		return Event{}, errEventNotFound
+	}
+	return e, err
 }
 
 func set[T any](dst *T, src *T) {
