@@ -3,6 +3,9 @@ package event
 import (
 	"net/http"
 	"testing"
+
+	"github.com/AgnesFau/queuetix/api/internal/booking"
+	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 )
 
 func (a *testAPI) createCategory(eventID, body string) adminCategoryResponse {
@@ -79,4 +82,41 @@ func TestDeleteCategory(t *testing.T) {
 	api.exec(`DROP TABLE uses_category`)
 	api.exec(`UPDATE events SET status = 'PUBLISHED'`)
 	wantError(t, api.admin(http.MethodDelete, second, ""), http.StatusConflict, "last_category")
+}
+
+func TestUpdateQuotaOfPublishedEventAdjustsStock(t *testing.T) {
+	api := newTestAPI(t)
+	e := api.createEvent()
+	c := api.createCategory(e.ID, `{"name":"A","price":1,"quota":10}`)
+	path, key := "/admin/categories/"+c.ID, "stock:"+e.ID+":"+c.ID
+	stock := func(want string) {
+		t.Helper()
+		if got := api.rdb.Get(t.Context(), key).Val(); got != want {
+			t.Fatalf("stock = %q, want %q", got, want)
+		}
+	}
+
+	decode[adminCategoryResponse](t, api.admin(http.MethodPatch, path, `{"quota":12}`), http.StatusOK)
+	stock("")
+	decode[adminEventResponse](t, api.admin(http.MethodPost, "/admin/events/"+e.ID+"/publish", ""), http.StatusOK)
+	stock("12")
+
+	err := booking.NewStock(api.rdb).Hold(t.Context(), booking.Hold{OrderID: uuid.NewV7(), EventID: e.ID, UserID: uuid.NewV7(), Items: map[string]int{c.ID: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decode[adminCategoryResponse](t, api.admin(http.MethodPatch, path, `{"quota":15}`), http.StatusOK)
+	stock("11")
+	decode[adminCategoryResponse](t, api.admin(http.MethodPatch, path, `{"name":"B"}`), http.StatusOK)
+	stock("11")
+	wantError(t, api.admin(http.MethodPatch, path, `{"quota":3}`), http.StatusConflict, "quota_below_held")
+	stock("11")
+	if got := decode[adminCategoryResponse](t, api.admin(http.MethodPatch, path, `{"quota":4}`), http.StatusOK); got.Quota != 4 {
+		t.Fatalf("quota = %d", got.Quota)
+	}
+	stock("0")
+
+	api.exec(`ALTER TABLE ticket_categories ADD CONSTRAINT no_twenty CHECK (quota <> 20)`)
+	wantError(t, api.admin(http.MethodPatch, path, `{"quota":20}`), http.StatusInternalServerError, "internal_error")
+	stock("0")
 }

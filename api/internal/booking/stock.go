@@ -8,6 +8,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 	"github.com/AgnesFau/queuetix/api/scripts/lua"
 )
 
@@ -15,11 +16,14 @@ const (
 	MaxTicketsPerUser = 4
 
 	expiryKey = "holds:expiry"
+
+	operationTTLSeconds = 3600
 )
 
 var (
 	ErrSoldOut      = errors.New("not enough stock")
 	ErrTicketLimit  = errors.New("ticket limit reached")
+	ErrBelowHeld    = errors.New("stock would become negative")
 	ErrOrderPending = errors.New("another order is pending")
 )
 
@@ -116,4 +120,28 @@ func (s *Stock) Release(ctx context.Context, orderID string) (bool, error) {
 		return false, fmt.Errorf("release stock: %w", err)
 	}
 	return released, nil
+}
+
+func (s *Stock) Adjust(ctx context.Context, eventID, categoryID string, delta int) error {
+	keys := []string{stockKey(eventID, categoryID), "adjust:" + uuid.NewV7()}
+	result, err := lua.Adjust.Run(ctx, s.rdb, keys, delta, operationTTLSeconds).Text()
+	if err != nil {
+		return fmt.Errorf("adjust stock: %w", err)
+	}
+	switch result {
+	case "ok":
+		return nil
+	case "below_held":
+		return ErrBelowHeld
+	default:
+		return fmt.Errorf("adjust stock: %s", result)
+	}
+}
+
+func (s *Stock) Commit(ctx context.Context, orderID string) (bool, error) {
+	committed, err := lua.Commit.Run(ctx, s.rdb, []string{holdKey(orderID), expiryKey}, orderID).Bool()
+	if err != nil {
+		return false, fmt.Errorf("commit stock: %w", err)
+	}
+	return committed, nil
 }

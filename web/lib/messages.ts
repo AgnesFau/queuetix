@@ -9,6 +9,7 @@ const messages: Record<string, string> = {
   category_not_found: "Kategori tiket tidak ditemukan.",
   category_has_orders: "Kategori yang sudah punya pesanan tidak bisa dihapus.",
   last_category: "Event yang sudah terbit harus punya minimal satu kategori.",
+  quota_below_held: "Kuota tidak boleh lebih kecil dari tiket yang sudah terjual atau sedang dibayar.",
   quota_below_sold: "Kuota tidak boleh lebih kecil dari tiket yang sudah terjual.",
   event_already_published: "Event ini sudah terbit.",
   event_has_no_categories: "Tambahkan minimal satu kategori tiket sebelum menerbitkan.",

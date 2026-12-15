@@ -18,6 +18,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
+	"github.com/AgnesFau/queuetix/api/internal/platform/idempotency"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/server"
@@ -79,9 +80,15 @@ func main() {
 	}
 	auth.NewHandler(authService, google).Routes(router)
 
-	events := event.NewHandler(event.NewService(event.NewRepo(pool), booking.NewStock(rdb)))
+	requireUser := auth.RequireUser(tokens)
+	stock := booking.NewStock(rdb)
+	events := event.NewHandler(event.NewService(event.NewRepo(pool), stock))
 	events.PublicRoutes(router)
-	events.AdminRoutes(router.Group("/admin", auth.RequireUser(tokens), auth.RequireAdmin()))
+	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
+
+	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
+	booking.NewHandler(booking.NewService(booking.NewRepo(pool), stock)).
+		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), events.RequireOpenSale())
 
 	srv := &http.Server{
 		Addr:              addr,

@@ -27,16 +27,17 @@ var (
 	errEventPublished   = apierr.New(http.StatusConflict, "event_published", "this can no longer be changed after the event is published")
 )
 
-type StockLoader interface {
+type Stock interface {
 	Load(ctx context.Context, eventID string, available map[string]int) error
+	Adjust(ctx context.Context, eventID, categoryID string, delta int) error
 }
 
 type Service struct {
 	repo  *Repo
-	stock StockLoader
+	stock Stock
 }
 
-func NewService(repo *Repo, stock StockLoader) *Service {
+func NewService(repo *Repo, stock Stock) *Service {
 	return &Service{repo: repo, stock: stock}
 }
 
