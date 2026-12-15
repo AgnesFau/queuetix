@@ -21,3 +21,24 @@ export async function listMyOrders(): Promise<Order[]> {
   const { orders } = await api<{ orders: Order[] }>("/me/orders");
   return orders;
 }
+
+export function getOrder(id: string): Promise<Order> {
+  return api(`/orders/${encodeURIComponent(id)}`);
+}
+
+export function cancelOrder(id: string): Promise<Order> {
+  return api(`/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+}
+
+export async function findPendingOrder(eventId: string): Promise<Order | null> {
+  return (await listMyOrders()).find((order) => order.status === "PENDING" && order.event.id === eventId) ?? null;
+}
+
+export const orderStatusLabel: Record<OrderStatus, string> = {
+  PENDING: "Menunggu pembayaran",
+  PAID: "Lunas",
+  EXPIRED: "Kedaluwarsa",
+  FAILED: "Pembayaran gagal",
+  CANCELLED: "Dibatalkan",
+  PAID_LATE: "Dibayar terlambat",
+};

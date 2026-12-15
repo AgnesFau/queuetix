@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
@@ -12,7 +13,7 @@ import type { EventDetail } from "@/lib/events";
 import { formatRupiah } from "@/lib/format";
 import { errorMessage } from "@/lib/messages";
 import { withNext } from "@/lib/next-path";
-import { createOrder } from "@/lib/orders";
+import { createOrder, findPendingOrder } from "@/lib/orders";
 import { useNow } from "@/lib/use-now";
 
 export function OrderForm({ event }: { event: EventDetail }) {
@@ -22,7 +23,7 @@ export function OrderForm({ event }: { event: EventDetail }) {
   const [checkoutKey] = useState(() => new CheckoutKey(() => crypto.randomUUID()));
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState(false);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const count = Object.values(quantities).reduce((sum, n) => sum + n, 0);
@@ -30,7 +31,7 @@ export function OrderForm({ event }: { event: EventDetail }) {
 
   async function onSubmit(submit: FormEvent<HTMLFormElement>) {
     submit.preventDefault();
-    setCreated(false);
+    setPendingOrderId(null);
     const order = buildOrder(event.id, quantities);
     if (!order) {
       setError(count === 0 ? "Pilih minimal satu tiket." : `Maksimal ${maxTickets} tiket per akun.`);
@@ -39,16 +40,20 @@ export function OrderForm({ event }: { event: EventDetail }) {
     setError(null);
     setPending(true);
     try {
-      await createOrder(order, checkoutKey.for(order));
+      const { id } = await createOrder(order, checkoutKey.for(order));
       checkoutKey.reset();
       setQuantities({});
-      setCreated(true);
+      router.push(`/orders/${id}`);
     } catch (err) {
       if (err instanceof ApiError && err.code === "unauthorized") {
         router.push(withNext("/login", `/events/${event.slug}`));
         return;
       }
       setError(errorMessage(err));
+      if (err instanceof ApiError && err.code === "order_pending") {
+        const existing = await findPendingOrder(event.id).catch(() => null);
+        setPendingOrderId(existing?.id ?? null);
+      }
     } finally {
       setPending(false);
     }
@@ -83,13 +88,17 @@ export function OrderForm({ event }: { event: EventDetail }) {
       {open && (
         <>
           <FormError message={error} />
+          {pendingOrderId && (
+            <Link href={`/orders/${pendingOrderId}`} className="self-start font-medium underline underline-offset-4">
+              Lihat pesanan yang belum selesai
+            </Link>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p>
               Total <span className="text-xl font-semibold tabular-nums">{count === 0 ? "Rp 0" : formatRupiah(total)}</span>
             </p>
             <SubmitButton pending={pending}>Pesan tiket</SubmitButton>
           </div>
-          <p role="status">{created && "Pesanan dibuat. Tiket kamu ditahan selama 10 menit."}</p>
         </>
       )}
     </form>
