@@ -8,6 +8,7 @@ import (
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
 	"github.com/AgnesFau/queuetix/api/internal/platform/request"
+	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 )
 
 type Handler struct {
@@ -20,6 +21,7 @@ func NewHandler(svc *Service) *Handler {
 
 func (h *Handler) AdminRoutes(r gin.IRouter) {
 	r.POST("/events", h.create)
+	r.PATCH("/events/:id", h.update)
 }
 
 type adminEventResponse struct {
@@ -54,4 +56,30 @@ func (h *Handler) create(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, toAdminResponse(e))
+}
+
+func (h *Handler) update(c *gin.Context) {
+	id, ok := pathID(c, "id", errEventNotFound)
+	if !ok {
+		return
+	}
+	var in UpdateInput
+	if !request.BindJSON(c, &in) {
+		return
+	}
+	e, err := h.svc.Update(c.Request.Context(), id, in)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toAdminResponse(e))
+}
+
+func pathID(c *gin.Context, name string, notFound *apierr.Error) (string, bool) {
+	id := c.Param(name)
+	if !uuid.Valid(id) {
+		apierr.Respond(c, notFound)
+		return "", false
+	}
+	return id, true
 }

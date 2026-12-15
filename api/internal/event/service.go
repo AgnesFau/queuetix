@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
@@ -14,6 +15,11 @@ const (
 	defaultAdmissionRate = 200
 	maxAdmissionRate     = 10_000
 	slugAttempts         = 5
+)
+
+var (
+	errEventNotFound  = apierr.New(http.StatusNotFound, "event_not_found", "event not found")
+	errEventPublished = apierr.New(http.StatusConflict, "event_published", "this can no longer be changed after the event is published")
 )
 
 type Service struct {
@@ -59,6 +65,44 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (Event, error) {
 		e.Slug = withSuffix(slug)
 	}
 	return Event{}, errSlugTaken
+}
+
+type UpdateInput struct {
+	Name          *string    `json:"name"`
+	Venue         *string    `json:"venue"`
+	StartsAt      *time.Time `json:"starts_at"`
+	SaleOpensAt   *time.Time `json:"sale_opens_at"`
+	SaleClosesAt  *time.Time `json:"sale_closes_at"`
+	AdmissionRate *int       `json:"admission_rate"`
+}
+
+func (s *Service) Update(ctx context.Context, id string, in UpdateInput) (Event, error) {
+	e, err := s.repo.UpdateEvent(ctx, id, func(e *Event) error {
+		before := *e
+		set(&e.Name, in.Name)
+		set(&e.Venue, in.Venue)
+		set(&e.StartsAt, in.StartsAt)
+		set(&e.SaleOpensAt, in.SaleOpensAt)
+		set(&e.SaleClosesAt, in.SaleClosesAt)
+		set(&e.AdmissionRate, in.AdmissionRate)
+
+		datesChanged := !e.StartsAt.Equal(before.StartsAt) || !e.SaleOpensAt.Equal(before.SaleOpensAt) ||
+			!e.SaleClosesAt.Equal(before.SaleClosesAt)
+		if before.Status != StatusDraft && datesChanged {
+			return errEventPublished
+		}
+		return e.normalize()
+	})
+	if errors.Is(err, errNotFound) {
+		return Event{}, errEventNotFound
+	}
+	return e, err
+}
+
+func set[T any](dst *T, src *T) {
+	if src != nil {
+		*dst = *src
+	}
 }
 
 func (e *Event) normalize() error {
