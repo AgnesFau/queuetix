@@ -149,11 +149,15 @@ services:
       PGUSER: ${POSTGRES_USER:-queuetix}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB:-queuetix}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   postgres-test:
@@ -169,6 +173,16 @@ services:
       timeout: 3s
       retries: 30
 
+  redis-test:
+    image: redis:8-alpine
+    profiles: ["test"]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
   api-test:
     image: golang:1.26
     profiles: ["test"]
@@ -176,12 +190,15 @@ services:
     command: ["go", "test", "./...", "-race"]
     environment:
       TEST_DATABASE_URL: postgres://postgres:test@postgres-test:5432/postgres?sslmode=disable
+      TEST_REDIS_URL: redis://redis-test:6379/0
     volumes:
       - ../api:/src
       - go-mod:/go/pkg/mod
       - go-cache:/root/.cache
     depends_on:
       postgres-test:
+        condition: service_healthy
+      redis-test:
         condition: service_healthy
 
 volumes:

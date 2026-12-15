@@ -12,9 +12,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
+	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/platform/testdb"
+	"github.com/AgnesFau/queuetix/api/internal/platform/testredis"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 )
 
@@ -26,6 +29,7 @@ func TestMain(m *testing.M) {
 type testAPI struct {
 	t      *testing.T
 	pool   *pgxpool.Pool
+	rdb    *redis.Client
 	svc    *Service
 	router *gin.Engine
 	tokens *auth.TokenIssuer
@@ -39,11 +43,12 @@ func newTestAPI(t *testing.T) *testAPI {
 		t.Fatal(err)
 	}
 	tokens := auth.NewTokenIssuer("0123456789abcdef0123456789abcdef")
-	svc := NewService(NewRepo(pool))
+	rdb := testredis.New(t)
+	svc := NewService(NewRepo(pool), booking.NewStock(rdb))
 	h := NewHandler(svc)
 	h.PublicRoutes(router)
 	h.AdminRoutes(router.Group("/admin", auth.RequireUser(tokens), auth.RequireAdmin()))
-	return &testAPI{t: t, pool: pool, svc: svc, router: router, tokens: tokens}
+	return &testAPI{t: t, pool: pool, rdb: rdb, svc: svc, router: router, tokens: tokens}
 }
 
 func (a *testAPI) as(role, method, path, body string) *httptest.ResponseRecorder {
