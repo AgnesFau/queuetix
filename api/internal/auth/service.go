@@ -109,6 +109,18 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
 	return s.newSession(user, refresh)
 }
 
+func (s *Service) Refresh(ctx context.Context, token string) (Session, error) {
+	refresh := newRefreshToken()
+	user, err := s.repo.RotateRefreshToken(ctx, hashRefreshToken(token), hashRefreshToken(refresh), time.Now().Add(RefreshTokenTTL))
+	if errors.Is(err, errTokenRejected) {
+		return Session{}, errUnauthorized
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(user, refresh)
+}
+
 func (s *Service) newSession(user User, refresh string) (Session, error) {
 	access, err := s.tokens.Issue(user.ID, user.Role)
 	if err != nil {

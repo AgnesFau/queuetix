@@ -22,6 +22,7 @@ var (
 	errDuplicateUser = errors.New("user already exists")
 	errUserNotFound  = errors.New("user not found")
 	errUserChanged   = errors.New("user credentials changed")
+	errTokenRejected = errors.New("refresh token rejected")
 )
 
 type User struct {
@@ -82,6 +83,41 @@ func (r *Repo) CreatePasswordSession(ctx context.Context, userID, passwordHash, 
 		return errUserChanged
 	}
 	return nil
+}
+
+func (r *Repo) RotateRefreshToken(ctx context.Context, oldHash, newHash string, expiresAt time.Time) (User, error) {
+	var user User
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var err error
+		user, err = scanUser(tx.QueryRow(ctx,
+			`SELECT `+userColumns+` FROM users
+			WHERE id = (SELECT user_id FROM refresh_tokens WHERE token_hash = $1)
+			FOR SHARE`, oldHash))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errTokenRejected
+		}
+		if err != nil {
+			return fmt.Errorf("lock token owner: %w", err)
+		}
+
+		tag, err := tx.Exec(ctx,
+			`UPDATE refresh_tokens SET revoked_at = now()
+			WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`, oldHash)
+		if err != nil {
+			return fmt.Errorf("revoke refresh token: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return errTokenRejected
+		}
+
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+			user.ID, newHash, expiresAt); err != nil {
+			return fmt.Errorf("insert refresh token: %w", err)
+		}
+		return nil
+	})
+	return user, err
 }
 
 func scanUser(row pgx.Row) (User, error) {
