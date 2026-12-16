@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
 
-import { Button } from "@/components/button";
+import { Button, primaryButtonClass } from "@/components/button";
 import { FormError } from "@/components/form-error";
-import { formatRemaining } from "@/lib/countdown";
+import { formatRemaining, paymentDeadline } from "@/lib/countdown";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import { errorMessage } from "@/lib/messages";
-import { cancelOrder, getOrder, type Order, orderStatusLabel } from "@/lib/orders";
+import { cancelOrder, getOrder, type Order, orderStatusLabel, payOrder } from "@/lib/orders";
+import { openSnap } from "@/lib/snap";
 import { useLoad } from "@/lib/use-load";
 import { useNow } from "@/lib/use-now";
 
@@ -67,22 +68,45 @@ export function OrderSummary() {
 function PendingOrder({ order, onChange }: { order: Order; onChange: () => Promise<void> }) {
   const now = useNow();
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const remaining = now === null ? null : Date.parse(order.expires_at) - now;
+  const [pending, setPending] = useState<"pay" | "cancel" | null>(null);
+  const remaining = now === null ? null : paymentDeadline(order.expires_at) - now;
+  const open = remaining !== null && remaining > 0;
+
+  async function onPay() {
+    setError(null);
+    setPending("pay");
+    try {
+      const checkout = await payOrder(order.id);
+      if (!checkout.paid) {
+        const result = await openSnap(checkout).catch(() => null);
+        if (result === null) {
+          window.location.assign(checkout.redirect_url);
+          return;
+        }
+        if (result === "error") {
+          setError("Pembayaran gagal. Coba lagi atau pakai metode lain.");
+        }
+      }
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    await onChange();
+    setPending(null);
+  }
 
   async function onCancel() {
     if (!window.confirm("Batalkan pesanan ini? Tiketnya akan dijual ke orang lain.")) {
       return;
     }
     setError(null);
-    setPending(true);
+    setPending("cancel");
     try {
       await cancelOrder(order.id);
     } catch (err) {
       setError(errorMessage(err));
     }
     await onChange();
-    setPending(false);
+    setPending(null);
   }
 
   return (
@@ -91,16 +115,23 @@ function PendingOrder({ order, onChange }: { order: Order; onChange: () => Promi
         <p className="text-xl font-medium">Waktu pembayaran habis</p>
       ) : (
         <div className="flex flex-col gap-1">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">{orderStatusLabel.PENDING}, tiket ditahan selama</p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{orderStatusLabel.PENDING}, selesaikan dalam</p>
           <p role="timer" className="min-h-10 text-4xl font-semibold tracking-tight tabular-nums">
             {remaining !== null && formatRemaining(remaining)}
           </p>
         </div>
       )}
       <FormError message={error} />
-      <Button onClick={onCancel} disabled={pending}>
-        {pending ? "Membatalkan..." : "Batalkan pesanan"}
-      </Button>
+      <div className="flex flex-wrap gap-3">
+        {open && (
+          <button type="button" onClick={onPay} disabled={pending !== null} className={primaryButtonClass}>
+            {pending === "pay" ? "Memproses..." : order.total_amount === 0 ? "Ambil tiket" : "Bayar sekarang"}
+          </button>
+        )}
+        <Button onClick={onCancel} disabled={pending !== null}>
+          {pending === "cancel" ? "Membatalkan..." : "Batalkan pesanan"}
+        </Button>
+      </div>
     </section>
   );
 }
