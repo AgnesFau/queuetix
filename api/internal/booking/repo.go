@@ -94,6 +94,10 @@ func (r *Repo) OrderByKey(ctx context.Context, userID, key string) (Order, error
 	return r.order(ctx, `SELECT `+orderColumns+` FROM orders WHERE user_id = $1 AND idempotency_key = $2`, userID, key)
 }
 
+func (r *Repo) OrderByID(ctx context.Context, id string) (Order, error) {
+	return r.order(ctx, `SELECT `+orderColumns+` FROM orders WHERE id = $1`, id)
+}
+
 func (r *Repo) order(ctx context.Context, sql string, args ...any) (Order, error) {
 	o, err := scanOrder(r.pool.QueryRow(ctx, sql, args...))
 	if errors.Is(err, pgx.ErrNoRows) {

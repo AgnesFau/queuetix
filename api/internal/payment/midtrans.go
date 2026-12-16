@@ -3,11 +3,15 @@ package payment
 import (
 	"bytes"
 	"context"
+	"crypto/sha512"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -110,4 +114,44 @@ func (m *Midtrans) CreateTransaction(ctx context.Context, t Transaction) (Checko
 		ScriptURL:   m.cfg.SnapURL + "/snap/snap.js",
 		ClientKey:   m.cfg.ClientKey,
 	}, nil
+}
+
+type midtransNotification struct {
+	OrderID           string `json:"order_id"`
+	TransactionID     string `json:"transaction_id"`
+	TransactionStatus string `json:"transaction_status"`
+	StatusCode        string `json:"status_code"`
+	GrossAmount       string `json:"gross_amount"`
+	SignatureKey      string `json:"signature_key"`
+}
+
+func (m *Midtrans) ParseNotification(body []byte) (Notification, error) {
+	var in midtransNotification
+	if err := json.Unmarshal(body, &in); err != nil {
+		return Notification{}, fmt.Errorf("%w: %w", ErrInvalidNotification, err)
+	}
+	sum := sha512.Sum512([]byte(in.OrderID + in.StatusCode + in.GrossAmount + m.cfg.ServerKey))
+	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(in.SignatureKey)) != 1 {
+		return Notification{}, ErrInvalidSignature
+	}
+	amount, err := parseRupiah(in.GrossAmount)
+	if err != nil {
+		return Notification{}, fmt.Errorf("%w: %w", ErrInvalidNotification, err)
+	}
+	if in.TransactionID == "" || in.TransactionStatus == "" {
+		return Notification{}, fmt.Errorf("%w: missing transaction id or status", ErrInvalidNotification)
+	}
+	return Notification{OrderID: in.OrderID, TransactionID: in.TransactionID, Status: in.TransactionStatus, Amount: amount}, nil
+}
+
+func parseRupiah(s string) (int64, error) {
+	whole, fraction, _ := strings.Cut(s, ".")
+	if strings.Trim(fraction, "0") != "" {
+		return 0, fmt.Errorf("amount %q is not a whole rupiah", s)
+	}
+	amount, err := strconv.ParseInt(whole, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("parse amount: %w", err)
+	}
+	return amount, nil
 }

@@ -43,6 +43,10 @@ func (p *fakeProvider) CreateTransaction(_ context.Context, t payment.Transactio
 	return payment.Checkout{Token: uuid.NewV7(), RedirectURL: "https://pay.test"}, nil
 }
 
+func (p *fakeProvider) ParseNotification([]byte) (payment.Notification, error) {
+	return payment.Notification{}, payment.ErrInvalidNotification
+}
+
 type shop struct {
 	*testshop.Shop
 	orders *booking.Service

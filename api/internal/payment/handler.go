@@ -1,12 +1,15 @@
 package payment
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
+	"github.com/AgnesFau/queuetix/api/internal/platform/request"
 )
 
 type Handler struct {
@@ -19,6 +22,7 @@ func NewHandler(svc *Service) *Handler {
 
 func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc) {
 	r.POST("/orders/:id/pay", requireUser, h.pay)
+	r.POST("/payments/webhook", h.webhook)
 }
 
 func (h *Handler) pay(c *gin.Context) {
@@ -28,4 +32,20 @@ func (h *Handler) pay(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, checkout)
+}
+
+func (h *Handler) webhook(c *gin.Context) {
+	body, ok := request.Body(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.HandleNotification(c.Request.Context(), body); err != nil {
+		var public *apierr.Error
+		if !errors.As(err, &public) {
+			err = fmt.Errorf("%w: %w", errTryAgain, err)
+		}
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }

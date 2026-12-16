@@ -123,6 +123,17 @@ func (s *Service) Get(ctx context.Context, userID, id string) (Detail, error) {
 	return d, err
 }
 
+func (s *Service) Find(ctx context.Context, id string) (Order, error) {
+	if !uuid.Valid(id) {
+		return Order{}, errOrderNotFound
+	}
+	o, err := s.repo.OrderByID(ctx, id)
+	if errors.Is(err, errNotFound) {
+		return Order{}, errOrderNotFound
+	}
+	return o, err
+}
+
 func (s *Service) List(ctx context.Context, userID string) ([]Detail, error) {
 	return s.repo.OrdersOf(ctx, userID, maxListedOrders)
 }

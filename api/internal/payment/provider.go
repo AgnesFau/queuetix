@@ -2,6 +2,7 @@ package payment
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -20,7 +21,20 @@ type Checkout struct {
 	ClientKey   string `json:"client_key"`
 }
 
+type Notification struct {
+	OrderID       string
+	TransactionID string
+	Status        string
+	Amount        int64
+}
+
+var (
+	ErrInvalidSignature    = errors.New("invalid notification signature")
+	ErrInvalidNotification = errors.New("invalid notification")
+)
+
 type PaymentProvider interface {
 	Name() string
 	CreateTransaction(ctx context.Context, t Transaction) (Checkout, error)
+	ParseNotification(body []byte) (Notification, error)
 }

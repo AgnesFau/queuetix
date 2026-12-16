@@ -20,13 +20,18 @@ const (
 	payWindow  = 9 * time.Minute
 	payTimeout = 15 * time.Second
 	payLockTTL = 20 * time.Second
+
+	notificationTimeout = 15 * time.Second
 )
 
 var (
-	errOrderNotPayable = apierr.New(http.StatusConflict, "order_not_payable", "only a pending order can be paid")
-	errOrderExpired    = apierr.New(http.StatusConflict, "order_expired", "the time to pay for this order is over")
-	errInProgress      = apierr.New(http.StatusConflict, "request_in_progress", "the payment is already being prepared")
-	errUnavailable     = apierr.New(http.StatusServiceUnavailable, "payment_unavailable", "the payment service is not available")
+	errOrderNotPayable  = apierr.New(http.StatusConflict, "order_not_payable", "only a pending order can be paid")
+	errOrderExpired     = apierr.New(http.StatusConflict, "order_expired", "the time to pay for this order is over")
+	errInProgress       = apierr.New(http.StatusConflict, "request_in_progress", "the payment is already being prepared")
+	errUnavailable      = apierr.New(http.StatusServiceUnavailable, "payment_unavailable", "the payment service is not available")
+	errInvalidSignature = apierr.New(http.StatusUnauthorized, "invalid_signature", "the signature is not valid")
+	errAmountMismatch   = apierr.New(http.StatusUnauthorized, "amount_mismatch", "the amount does not match the order")
+	errTryAgain         = apierr.New(http.StatusServiceUnavailable, apierr.CodeUnavailable, "try again later")
 )
 
 type Service struct {
