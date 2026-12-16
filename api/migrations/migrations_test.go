@@ -175,3 +175,23 @@ func TestOrderItemsConstraints(t *testing.T) {
 		{"deleting the order removes its items", `DELETE FROM orders; DELETE FROM ticket_categories`, ""},
 	})
 }
+
+const insertPayment = insertOrder + `;
+	INSERT INTO payments (order_id, provider, provider_txn_id, transaction_status, raw_payload)
+	VALUES ('00000000-0000-7000-8000-00000000000d', 'midtrans', 't1', 'pending', '{}')`
+
+func TestPaymentsConstraints(t *testing.T) {
+	another := func(txn, status string) string {
+		return `INSERT INTO payments (order_id, provider, provider_txn_id, transaction_status, raw_payload)
+			SELECT order_id, provider, '` + txn + `', '` + status + `', '{}' FROM payments`
+	}
+	runConstraintCases(t, insertPayment, []constraintCase{
+		{"next status of the transaction", another("t1", "settlement"), ""},
+		{"another transaction for the order", another("t2", "pending"), ""},
+		{"same transaction and status", another("t1", "pending"), uniqueViolation},
+		{"empty transaction id", another("", "pending"), checkViolation},
+		{"empty status", another("t2", ""), checkViolation},
+		{"unknown order", `UPDATE payments SET order_id = uuidv7()`, foreignKeyViolation},
+		{"order with payments cannot be deleted", `DELETE FROM orders`, foreignKeyViolation},
+	})
+}

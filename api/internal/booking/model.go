@@ -4,7 +4,11 @@ import "time"
 
 const (
 	StatusPending   = "PENDING"
+	StatusPaid      = "PAID"
+	StatusFailed    = "FAILED"
+	StatusExpired   = "EXPIRED"
 	StatusCancelled = "CANCELLED"
+	StatusPaidLate  = "PAID_LATE"
 )
 
 type Order struct {

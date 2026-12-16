@@ -16,6 +16,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/auth"
 	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/event"
+	"github.com/AgnesFau/queuetix/api/internal/payment"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/idempotency"
@@ -87,8 +88,21 @@ func main() {
 	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
 
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
-	booking.NewHandler(booking.NewService(booking.NewRepo(pool), stock)).
+	orders := booking.NewService(booking.NewRepo(pool), stock)
+	booking.NewHandler(orders).
 		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), events.RequireOpenSale())
+
+	var provider payment.PaymentProvider
+	if cfg.MidtransServerKey == "" {
+		log.Warn("payments are disabled, MIDTRANS_SERVER_KEY is not set")
+	} else {
+		provider = payment.NewMidtrans(payment.MidtransConfig{
+			ServerKey: cfg.MidtransServerKey,
+			ClientKey: cfg.MidtransClientKey,
+			SnapURL:   cfg.MidtransSnapURL,
+		})
+	}
+	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser)
 
 	srv := &http.Server{
 		Addr:              addr,

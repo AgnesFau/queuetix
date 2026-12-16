@@ -26,6 +26,10 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 	GoogleRedirectURL  string
+	MidtransServerKey  string
+	MidtransClientKey  string
+	MidtransSnapURL    string
+	PublicURL          string
 }
 
 func Load() (Config, error) {
@@ -50,9 +54,40 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		cfg.GoogleClientSecret = r.required("GOOGLE_CLIENT_SECRET")
 		cfg.GoogleRedirectURL = r.required("GOOGLE_REDIRECT_URL")
 	}
+	if r.get("MIDTRANS_SERVER_KEY") != "" || r.get("MIDTRANS_CLIENT_KEY") != "" {
+		cfg.MidtransServerKey = r.required("MIDTRANS_SERVER_KEY")
+		cfg.MidtransClientKey = r.required("MIDTRANS_CLIENT_KEY")
+		cfg.MidtransSnapURL = r.required("MIDTRANS_SNAP_URL")
+		cfg.PublicURL = r.required("PUBLIC_URL")
+	}
 
 	if len(r.errs) > 0 {
 		return Config{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
+type Worker struct {
+	AppEnv        string
+	DatabaseURL   string
+	RedisURL      string
+	RedisPassword string
+}
+
+func LoadWorker() (Worker, error) {
+	return loadWorker(os.LookupEnv)
+}
+
+func loadWorker(lookup func(string) (string, bool)) (Worker, error) {
+	r := reader{lookup: lookup}
+	cfg := Worker{
+		AppEnv:        r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		DatabaseURL:   r.required("DATABASE_URL"),
+		RedisURL:      r.required("REDIS_URL"),
+		RedisPassword: r.get("REDIS_PASSWORD"),
+	}
+	if len(r.errs) > 0 {
+		return Worker{}, &Error{Problems: r.errs}
 	}
 	return cfg, nil
 }

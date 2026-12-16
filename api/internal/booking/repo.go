@@ -94,6 +94,10 @@ func (r *Repo) OrderByKey(ctx context.Context, userID, key string) (Order, error
 	return r.order(ctx, `SELECT `+orderColumns+` FROM orders WHERE user_id = $1 AND idempotency_key = $2`, userID, key)
 }
 
+func (r *Repo) OrderByID(ctx context.Context, id string) (Order, error) {
+	return r.order(ctx, `SELECT `+orderColumns+` FROM orders WHERE id = $1`, id)
+}
+
 func (r *Repo) order(ctx context.Context, sql string, args ...any) (Order, error) {
 	o, err := scanOrder(r.pool.QueryRow(ctx, sql, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -125,25 +129,45 @@ func (r *Repo) OrderDetail(ctx context.Context, userID, id string) (Detail, erro
 }
 
 func (r *Repo) CancelOrder(ctx context.Context, userID, id string) (string, error) {
-	var status string
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT status FROM orders WHERE user_id = $1 AND id = $2 FOR UPDATE`, userID, id).Scan(&status)
+	status, _, err := r.transition(ctx, StatusCancelled, `user_id = $1 AND id = $2`, userID, id)
+	return status, err
+}
+
+func (r *Repo) FinishOrder(ctx context.Context, id, status string) (final string, changed bool, err error) {
+	return r.transition(ctx, status, `id = $1`, id)
+}
+
+func (r *Repo) transition(ctx context.Context, to, where string, args ...any) (status string, changed bool, err error) {
+	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		var id string
+		err := tx.QueryRow(ctx, `SELECT id::text, status FROM orders WHERE `+where+` FOR UPDATE`, args...).Scan(&id, &status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
 		if err != nil {
 			return fmt.Errorf("lock order: %w", err)
 		}
-		if status != StatusPending {
+		if to = nextStatus(status, to); to == status {
 			return nil
 		}
-		if _, err := tx.Exec(ctx, `UPDATE orders SET status = 'CANCELLED' WHERE id = $1`, id); err != nil {
-			return fmt.Errorf("cancel order: %w", err)
+		_, err = tx.Exec(ctx, `UPDATE orders SET status = $2, paid_at = CASE WHEN $3 THEN now() END WHERE id = $1`, id, to, to == StatusPaid || to == StatusPaidLate)
+		if err != nil {
+			return fmt.Errorf("update order status: %w", err)
 		}
-		status = StatusCancelled
+		status, changed = to, true
 		return nil
 	})
-	return status, err
+	return status, changed && err == nil, err
+}
+
+func nextStatus(current, to string) string {
+	switch {
+	case current == StatusPending:
+		return to
+	case to == StatusPaid && current != StatusPaid:
+		return StatusPaidLate
+	}
+	return current
 }
 
 func (r *Repo) OrdersOf(ctx context.Context, userID string, limit int) ([]Detail, error) {

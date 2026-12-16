@@ -13,6 +13,10 @@ FROM base AS seed
 COPY --from=build /out/seed /usr/local/bin/seed
 ENTRYPOINT ["seed"]
 
+FROM base AS worker
+COPY --from=build /out/worker /usr/local/bin/worker
+ENTRYPOINT ["worker"]
+
 FROM base AS api
 COPY --from=build /out/api /usr/local/bin/api
 EXPOSE 8080

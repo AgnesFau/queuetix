@@ -87,6 +87,16 @@ func TestLoad(t *testing.T) {
 			wantErrs: []string{"GOOGLE_CLIENT_SECRET is required", "GOOGLE_REDIRECT_URL is required"},
 		},
 		{
+			name: "midtrans configured",
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "MIDTRANS_SERVER_KEY": "server", "MIDTRANS_CLIENT_KEY": "client", "MIDTRANS_SNAP_URL": "https://snap.test", "PUBLIC_URL": "https://shop.test"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
+		},
+		{
+			name:     "midtrans half configured",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "MIDTRANS_SERVER_KEY": "server"},
+			wantErrs: []string{"MIDTRANS_CLIENT_KEY is required", "MIDTRANS_SNAP_URL is required", "PUBLIC_URL is required"},
+		},
+		{
 			name:     "JWT_SECRET too short",
 			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": "short"},
 			wantErrs: []string{"JWT_SECRET is too short"},
@@ -136,5 +146,22 @@ func TestLoadSeedAdmin(t *testing.T) {
 	_, err = loadSeedAdmin(envFrom(nil))
 	if err == nil || !strings.Contains(err.Error(), "ADMIN_EMAIL is required") || !strings.Contains(err.Error(), "ADMIN_PASSWORD is required") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadWorker(t *testing.T) {
+	got, err := loadWorker(envFrom(map[string]string{"APP_ENV": "production", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "REDIS_PASSWORD": "secret"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Worker{AppEnv: EnvProduction, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret"}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	_, err = loadWorker(envFrom(nil))
+	for _, key := range []string{"APP_ENV", "DATABASE_URL", "REDIS_URL"} {
+		if err == nil || !strings.Contains(err.Error(), key+" is required") {
+			t.Errorf("err = %v, want %s", err, key)
+		}
 	}
 }
