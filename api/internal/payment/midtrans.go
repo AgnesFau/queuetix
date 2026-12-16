@@ -122,7 +122,20 @@ type midtransNotification struct {
 	TransactionStatus string `json:"transaction_status"`
 	StatusCode        string `json:"status_code"`
 	GrossAmount       string `json:"gross_amount"`
+	FraudStatus       string `json:"fraud_status"`
 	SignatureKey      string `json:"signature_key"`
+}
+
+func (n midtransNotification) outcome() Outcome {
+	switch n.TransactionStatus {
+	case "settlement", "capture":
+		if n.StatusCode == "200" && (n.FraudStatus == "" || n.FraudStatus == "accept") {
+			return OutcomePaid
+		}
+	case "cancel", "expire":
+		return OutcomeFailed
+	}
+	return OutcomeNone
 }
 
 func (m *Midtrans) ParseNotification(body []byte) (Notification, error) {
@@ -141,7 +154,10 @@ func (m *Midtrans) ParseNotification(body []byte) (Notification, error) {
 	if in.TransactionID == "" || in.TransactionStatus == "" {
 		return Notification{}, fmt.Errorf("%w: missing transaction id or status", ErrInvalidNotification)
 	}
-	return Notification{OrderID: in.OrderID, TransactionID: in.TransactionID, Status: in.TransactionStatus, Amount: amount}, nil
+	return Notification{
+		OrderID: in.OrderID, TransactionID: in.TransactionID, Status: in.TransactionStatus,
+		Amount: amount, Outcome: in.outcome(),
+	}, nil
 }
 
 func parseRupiah(s string) (int64, error) {

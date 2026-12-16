@@ -129,9 +129,18 @@ func (r *Repo) OrderDetail(ctx context.Context, userID, id string) (Detail, erro
 }
 
 func (r *Repo) CancelOrder(ctx context.Context, userID, id string) (string, error) {
+	return r.transition(ctx, StatusCancelled, `user_id = $1 AND id = $2`, userID, id)
+}
+
+func (r *Repo) FinishOrder(ctx context.Context, id, status string) (string, error) {
+	return r.transition(ctx, status, `id = $1`, id)
+}
+
+func (r *Repo) transition(ctx context.Context, to, where string, args ...any) (string, error) {
 	var status string
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT status FROM orders WHERE user_id = $1 AND id = $2 FOR UPDATE`, userID, id).Scan(&status)
+		var id string
+		err := tx.QueryRow(ctx, `SELECT id::text, status FROM orders WHERE `+where+` FOR UPDATE`, args...).Scan(&id, &status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
@@ -141,10 +150,11 @@ func (r *Repo) CancelOrder(ctx context.Context, userID, id string) (string, erro
 		if status != StatusPending {
 			return nil
 		}
-		if _, err := tx.Exec(ctx, `UPDATE orders SET status = 'CANCELLED' WHERE id = $1`, id); err != nil {
-			return fmt.Errorf("cancel order: %w", err)
+		_, err = tx.Exec(ctx, `UPDATE orders SET status = $2, paid_at = CASE WHEN $3 THEN now() END WHERE id = $1`, id, to, to == StatusPaid)
+		if err != nil {
+			return fmt.Errorf("update order status: %w", err)
 		}
-		status = StatusCancelled
+		status = to
 		return nil
 	})
 	return status, err

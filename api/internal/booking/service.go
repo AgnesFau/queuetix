@@ -162,6 +162,30 @@ func (s *Service) Cancel(ctx context.Context, userID, id string) (Detail, error)
 	return s.Get(ctx, userID, id)
 }
 
+func (s *Service) Settle(ctx context.Context, id string) (string, error) {
+	return s.finish(ctx, id, StatusPaid)
+}
+
+func (s *Service) Fail(ctx context.Context, id string) (string, error) {
+	return s.finish(ctx, id, StatusFailed)
+}
+
+func (s *Service) finish(ctx context.Context, id, to string) (string, error) {
+	status, err := s.repo.FinishOrder(ctx, id, to)
+	if errors.Is(err, errNotFound) {
+		return "", errOrderNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if status == StatusPaid {
+		_, err = s.stock.Commit(ctx, id)
+	} else {
+		_, err = s.stock.Release(ctx, id)
+	}
+	return status, err
+}
+
 func (s *Service) releaseUnused(ctx context.Context, orderID string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()

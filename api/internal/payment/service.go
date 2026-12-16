@@ -59,13 +59,16 @@ func (s *Service) Pay(ctx context.Context, userID, orderID string) (Checkout, er
 	if order.Status != booking.StatusPending {
 		return Checkout{}, errOrderNotPayable
 	}
-	if s.provider == nil {
-		return Checkout{}, errUnavailable
-	}
 	start := order.ExpiresAt.Add(-booking.HoldDuration)
 	remaining := time.Until(start.Add(payWindow))
 	if remaining <= 0 {
 		return Checkout{}, errOrderExpired
+	}
+	if order.TotalAmount == 0 {
+		return s.payFree(ctx, order.ID)
+	}
+	if s.provider == nil {
+		return Checkout{}, errUnavailable
 	}
 
 	lock := checkoutKey(order.ID) + ":lock"
@@ -93,6 +96,17 @@ func (s *Service) Pay(ctx context.Context, userID, orderID string) (Checkout, er
 		slog.WarnContext(ctx, "checkout not saved", "order_id", order.ID, "err", err)
 	}
 	return checkout, nil
+}
+
+func (s *Service) payFree(ctx context.Context, orderID string) (Checkout, error) {
+	status, err := s.orders.Settle(ctx, orderID)
+	if err != nil {
+		return Checkout{}, err
+	}
+	if status != booking.StatusPaid {
+		return Checkout{}, errOrderNotPayable
+	}
+	return Checkout{Paid: true}, nil
 }
 
 func (s *Service) unlock(ctx context.Context, lock string) {

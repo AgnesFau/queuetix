@@ -4,6 +4,8 @@ import "time"
 
 const (
 	StatusPending   = "PENDING"
+	StatusPaid      = "PAID"
+	StatusFailed    = "FAILED"
 	StatusCancelled = "CANCELLED"
 )
 

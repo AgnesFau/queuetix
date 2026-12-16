@@ -31,5 +31,14 @@ func (s *Service) HandleNotification(ctx context.Context, body []byte) error {
 	if n.Amount != order.TotalAmount {
 		return errAmountMismatch
 	}
-	return s.repo.SaveNotification(ctx, order.ID, s.provider.Name(), n, body)
+	if err := s.repo.SaveNotification(ctx, order.ID, s.provider.Name(), n, body); err != nil {
+		return err
+	}
+	switch n.Outcome {
+	case OutcomePaid:
+		_, err = s.orders.Settle(ctx, order.ID)
+	case OutcomeFailed:
+		_, err = s.orders.Fail(ctx, order.ID)
+	}
+	return err
 }

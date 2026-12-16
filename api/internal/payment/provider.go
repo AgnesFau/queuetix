@@ -19,6 +19,7 @@ type Checkout struct {
 	RedirectURL string `json:"redirect_url"`
 	ScriptURL   string `json:"script_url"`
 	ClientKey   string `json:"client_key"`
+	Paid        bool   `json:"paid"`
 }
 
 type Notification struct {
@@ -26,7 +27,16 @@ type Notification struct {
 	TransactionID string
 	Status        string
 	Amount        int64
+	Outcome       Outcome
 }
+
+type Outcome int
+
+const (
+	OutcomeNone Outcome = iota
+	OutcomePaid
+	OutcomeFailed
+)
 
 var (
 	ErrInvalidSignature    = errors.New("invalid notification signature")
