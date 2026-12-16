@@ -26,6 +26,9 @@ type Config struct {
 	GoogleClientID     string
 	GoogleClientSecret string
 	GoogleRedirectURL  string
+	MidtransServerKey  string
+	MidtransClientKey  string
+	MidtransSnapURL    string
 }
 
 func Load() (Config, error) {
@@ -49,6 +52,11 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		cfg.GoogleClientID = r.required("GOOGLE_CLIENT_ID")
 		cfg.GoogleClientSecret = r.required("GOOGLE_CLIENT_SECRET")
 		cfg.GoogleRedirectURL = r.required("GOOGLE_REDIRECT_URL")
+	}
+	if r.get("MIDTRANS_SERVER_KEY") != "" || r.get("MIDTRANS_CLIENT_KEY") != "" {
+		cfg.MidtransServerKey = r.required("MIDTRANS_SERVER_KEY")
+		cfg.MidtransClientKey = r.required("MIDTRANS_CLIENT_KEY")
+		cfg.MidtransSnapURL = r.required("MIDTRANS_SNAP_URL")
 	}
 
 	if len(r.errs) > 0 {
