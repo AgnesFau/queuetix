@@ -89,3 +89,18 @@ func TestManySettlementsAtOnce(t *testing.T) {
 	s.wantSold(orders)
 	s.WantStock(0)
 }
+
+func TestPaidOrderQueuesOneEmail(t *testing.T) {
+	s := newWebhookShop(t, 10)
+	paid := s.Order(s.orders, s.User(), 1)
+	failed := s.Order(s.orders, s.User(), 1)
+	for range 3 {
+		s.mustNotify(notification(paid.ID, "settlement"))
+		s.mustNotify(notification(failed.ID, "expire"))
+	}
+	s.mustNotify(notification(failed.ID, "settlement"))
+
+	if jobs := s.Redis.LRange(t.Context(), "jobs:ticket-emails", 0, -1).Val(); len(jobs) != 1 || jobs[0] != paid.ID {
+		t.Fatalf("jobs = %v, want only %s", jobs, paid.ID)
+	}
+}

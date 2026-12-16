@@ -10,6 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/AgnesFau/queuetix/api/internal/booking"
+	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
@@ -17,7 +18,7 @@ import (
 const expiryKey = "holds:expiry"
 
 func (s *shop) sweeper() *booking.Service {
-	return booking.NewService(booking.NewRepo(s.pool), booking.NewStock(s.rdb), ticket.Issuer{})
+	return booking.NewService(booking.NewRepo(s.pool), booking.NewStock(s.rdb), ticket.Issuer{}, jobqueue.New(s.rdb, jobqueue.TicketEmails))
 }
 
 func (s *shop) sweep() {

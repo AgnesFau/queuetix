@@ -12,6 +12,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
+	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/platform/worker"
@@ -58,7 +59,7 @@ func run() error {
 	}
 	defer func() { _ = rdb.Close() }()
 
-	orders := booking.NewService(booking.NewRepo(pool), booking.NewStock(rdb), ticket.Issuer{})
+	orders := booking.NewService(booking.NewRepo(pool), booking.NewStock(rdb), ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))
 
 	log.Info("worker started", "env", cfg.AppEnv)
 	worker.Run(ctx, log, shutdownGrace,

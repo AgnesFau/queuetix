@@ -35,14 +35,19 @@ type Service struct {
 	repo    *Repo
 	stock   *Stock
 	tickets TicketIssuer
+	emails  EmailQueue
 }
 
 type TicketIssuer interface {
 	Issue(ctx context.Context, tx pgx.Tx, orderID string) error
 }
 
-func NewService(repo *Repo, stock *Stock, tickets TicketIssuer) *Service {
-	return &Service{repo: repo, stock: stock, tickets: tickets}
+type EmailQueue interface {
+	Enqueue(ctx context.Context, orderID string) error
+}
+
+func NewService(repo *Repo, stock *Stock, tickets TicketIssuer, emails EmailQueue) *Service {
+	return &Service{repo: repo, stock: stock, tickets: tickets, emails: emails}
 }
 
 type CreateInput struct {
@@ -189,6 +194,9 @@ func (s *Service) finish(ctx context.Context, id, to string) (string, error) {
 		slog.WarnContext(ctx, "order paid too late, refund it manually", "order_id", id)
 	}
 	if status == StatusPaid {
+		if err := s.emails.Enqueue(ctx, id); err != nil {
+			return "", err
+		}
 		_, err = s.stock.Commit(ctx, id)
 	} else {
 		_, err = s.stock.Release(ctx, id)

@@ -15,6 +15,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/auth"
 	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/payment"
+	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 	"github.com/AgnesFau/queuetix/api/internal/testshop"
@@ -64,7 +65,7 @@ func newShop(t *testing.T, provider payment.PaymentProvider, price int64, quota 
 	}
 	s := &shop{
 		Shop: base, router: router, tokens: auth.NewTokenIssuer("0123456789abcdef0123456789abcdef"),
-		orders: booking.NewService(booking.NewRepo(base.Pool), base.Stock, ticket.Issuer{}),
+		orders: booking.NewService(booking.NewRepo(base.Pool), base.Stock, ticket.Issuer{}, jobqueue.New(base.Redis, jobqueue.TicketEmails)),
 	}
 	payment.NewHandler(payment.NewService(payment.NewRepo(base.Pool), s.orders, base.Redis, provider, "https://shop.test/")).
 		Routes(router, auth.RequireUser(s.tokens))

@@ -20,6 +20,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/idempotency"
+	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/server"
@@ -89,7 +90,7 @@ func main() {
 	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
 
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
-	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{})
+	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))
 	booking.NewHandler(orders).
 		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), events.RequireOpenSale())
 

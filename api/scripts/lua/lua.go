@@ -17,6 +17,8 @@ var (
 	adjust string
 	//go:embed commit.lua
 	commit string
+	//go:embed enqueue.lua
+	enqueue string
 )
 
 var (
@@ -25,4 +27,5 @@ var (
 	Release = redis.NewScript(release)
 	Adjust  = redis.NewScript(adjust)
 	Commit  = redis.NewScript(commit)
+	Enqueue = redis.NewScript(enqueue)
 )
