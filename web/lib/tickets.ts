@@ -20,3 +20,7 @@ export const ticketStatusLabel: Record<TicketStatus, string> = {
   VALID: "Belum dipakai",
   USED: "Sudah dipakai",
 };
+
+export function ticketQRUrl(id: string): string {
+  return `/api/tickets/${encodeURIComponent(id)}/qr`;
+}

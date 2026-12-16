@@ -44,12 +44,17 @@ export function TicketList() {
       </div>
       <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
         {tickets.map((ticket) => (
-          <li key={ticket.id} className="flex items-center justify-between gap-4 py-3">
-            <div className="flex min-w-0 flex-col">
-              <span className="break-words">{ticket.category_name}</span>
-              <span className="font-mono text-sm text-zinc-600 dark:text-zinc-400">{ticket.code}</span>
-            </div>
-            <span className="shrink-0 text-sm">{ticketStatusLabel[ticket.status]}</span>
+          <li key={ticket.id}>
+            <Link
+              href={`/tickets/${ticket.id}`}
+              className="flex items-center justify-between gap-4 py-3 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-foreground dark:hover:bg-zinc-900"
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="break-words underline underline-offset-4">{ticket.category_name}</span>
+                <span className="font-mono text-sm text-zinc-600 dark:text-zinc-400">{ticket.code}</span>
+              </span>
+              <span className="shrink-0 text-sm">{ticketStatusLabel[ticket.status]}</span>
+            </Link>
           </li>
         ))}
       </ul>
