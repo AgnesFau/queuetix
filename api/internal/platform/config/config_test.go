@@ -88,13 +88,13 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name: "midtrans configured",
-			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "MIDTRANS_SERVER_KEY": "server", "MIDTRANS_CLIENT_KEY": "client", "MIDTRANS_SNAP_URL": "https://snap.test"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test"},
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "MIDTRANS_SERVER_KEY": "server", "MIDTRANS_CLIENT_KEY": "client", "MIDTRANS_SNAP_URL": "https://snap.test", "PUBLIC_URL": "https://shop.test"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
 		},
 		{
 			name:     "midtrans half configured",
 			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "MIDTRANS_SERVER_KEY": "server"},
-			wantErrs: []string{"MIDTRANS_CLIENT_KEY is required", "MIDTRANS_SNAP_URL is required"},
+			wantErrs: []string{"MIDTRANS_CLIENT_KEY is required", "MIDTRANS_SNAP_URL is required", "PUBLIC_URL is required"},
 		},
 		{
 			name:     "JWT_SECRET too short",

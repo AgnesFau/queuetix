@@ -14,7 +14,7 @@ import (
 
 const (
 	maxListedOrders = 50
-	holdDuration    = 10 * time.Minute
+	HoldDuration    = 10 * time.Minute
 	checkoutTimeout = 15 * time.Second
 	releaseTimeout  = 5 * time.Second
 )
@@ -69,7 +69,7 @@ func (s *Service) Create(ctx context.Context, userID, key string, in CreateInput
 		ID:             uuid.NewV7(),
 		UserID:         userID,
 		EventID:        in.EventID,
-		ExpiresAt:      time.Now().Add(holdDuration).Truncate(time.Second),
+		ExpiresAt:      time.Now().Add(HoldDuration).Truncate(time.Second),
 		IdempotencyKey: key,
 	}
 	for _, item := range in.Items {

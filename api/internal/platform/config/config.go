@@ -29,6 +29,7 @@ type Config struct {
 	MidtransServerKey  string
 	MidtransClientKey  string
 	MidtransSnapURL    string
+	PublicURL          string
 }
 
 func Load() (Config, error) {
@@ -57,6 +58,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		cfg.MidtransServerKey = r.required("MIDTRANS_SERVER_KEY")
 		cfg.MidtransClientKey = r.required("MIDTRANS_CLIENT_KEY")
 		cfg.MidtransSnapURL = r.required("MIDTRANS_SNAP_URL")
+		cfg.PublicURL = r.required("PUBLIC_URL")
 	}
 
 	if len(r.errs) > 0 {
