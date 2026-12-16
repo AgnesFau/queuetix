@@ -1,0 +1,11 @@
+Halo {{.Name}},
+
+Pembayaran kamu sudah kami terima. Ini tiket kamu untuk {{.EventName}}.
+
+{{.EventVenue}}
+{{.StartsAt}}
+{{range .Tickets}}
+{{.Category}}: {{.Code}}{{end}}
+
+QR tiket ada di lampiran email ini dan di {{.TicketsURL}}
+Tunjukkan QR di pintu masuk. Jangan bagikan ke orang lain, karena satu QR hanya berlaku untuk satu kali masuk.

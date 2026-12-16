@@ -72,6 +72,12 @@ type Worker struct {
 	DatabaseURL   string
 	RedisURL      string
 	RedisPassword string
+	PublicURL     string
+	TicketSecret  string
+	SMTPAddr      string
+	SMTPUsername  string
+	SMTPPassword  string
+	MailFrom      string
 }
 
 func LoadWorker() (Worker, error) {
@@ -85,6 +91,12 @@ func loadWorker(lookup func(string) (string, bool)) (Worker, error) {
 		DatabaseURL:   r.required("DATABASE_URL"),
 		RedisURL:      r.required("REDIS_URL"),
 		RedisPassword: r.get("REDIS_PASSWORD"),
+		PublicURL:     r.required("PUBLIC_URL"),
+		TicketSecret:  r.secret("TICKET_SECRET"),
+		SMTPAddr:      r.required("SMTP_ADDR"),
+		SMTPUsername:  r.get("SMTP_USERNAME"),
+		SMTPPassword:  r.get("SMTP_PASSWORD"),
+		MailFrom:      r.required("MAIL_FROM"),
 	}
 	if len(r.errs) > 0 {
 		return Worker{}, &Error{Problems: r.errs}
