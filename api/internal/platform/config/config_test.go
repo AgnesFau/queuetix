@@ -148,3 +148,20 @@ func TestLoadSeedAdmin(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestLoadWorker(t *testing.T) {
+	got, err := loadWorker(envFrom(map[string]string{"APP_ENV": "production", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "REDIS_PASSWORD": "secret"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Worker{AppEnv: EnvProduction, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret"}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	_, err = loadWorker(envFrom(nil))
+	for _, key := range []string{"APP_ENV", "DATABASE_URL", "REDIS_URL"} {
+		if err == nil || !strings.Contains(err.Error(), key+" is required") {
+			t.Errorf("err = %v, want %s", err, key)
+		}
+	}
+}

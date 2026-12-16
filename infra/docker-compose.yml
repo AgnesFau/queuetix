@@ -93,6 +93,26 @@ services:
       redis:
         condition: service_healthy
 
+  worker:
+    build:
+      context: ../api
+      target: worker
+    image: queuetix-worker
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgres://postgres:5432/?sslmode=disable
+      PGUSER: ${POSTGRES_USER:-queuetix}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-queuetix}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   web:
     build: ../web
     image: queuetix-web

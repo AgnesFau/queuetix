@@ -67,6 +67,31 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	return cfg, nil
 }
 
+type Worker struct {
+	AppEnv        string
+	DatabaseURL   string
+	RedisURL      string
+	RedisPassword string
+}
+
+func LoadWorker() (Worker, error) {
+	return loadWorker(os.LookupEnv)
+}
+
+func loadWorker(lookup func(string) (string, bool)) (Worker, error) {
+	r := reader{lookup: lookup}
+	cfg := Worker{
+		AppEnv:        r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		DatabaseURL:   r.required("DATABASE_URL"),
+		RedisURL:      r.required("REDIS_URL"),
+		RedisPassword: r.get("REDIS_PASSWORD"),
+	}
+	if len(r.errs) > 0 {
+		return Worker{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
 type SeedEvents struct {
 	DatabaseURL   string
 	RedisURL      string
