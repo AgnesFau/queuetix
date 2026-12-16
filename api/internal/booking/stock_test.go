@@ -347,24 +347,26 @@ func TestCommitKeepsTicketsSold(t *testing.T) {
 
 func TestCommitAndReleaseRace(t *testing.T) {
 	for range 50 {
-		f := newStockFixture(t, 5, 5)
-		user := uuid.NewV7()
-		order, err := f.hold(user, 2, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var committed, released bool
-		var wg sync.WaitGroup
-		wg.Go(func() { committed, _ = f.stock.Commit(context.Background(), order) })
-		wg.Go(func() { released, _ = f.stock.Release(context.Background(), order) })
-		wg.Wait()
-		if committed == released {
-			t.Fatalf("committed = %v, released = %v, exactly one must win", committed, released)
-		}
-		if committed {
-			f.wantState(user, 3, 5, 0, 2, "")
-		} else {
-			f.wantState(user, 5, 5, 0, 0, "")
-		}
+		t.Run("", func(t *testing.T) {
+			f := newStockFixture(t, 5, 5)
+			user := uuid.NewV7()
+			order, err := f.hold(user, 2, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var committed, released bool
+			var wg sync.WaitGroup
+			wg.Go(func() { committed, _ = f.stock.Commit(context.Background(), order) })
+			wg.Go(func() { released, _ = f.stock.Release(context.Background(), order) })
+			wg.Wait()
+			if committed == released {
+				t.Fatalf("committed = %v, released = %v, exactly one must win", committed, released)
+			}
+			if committed {
+				f.wantState(user, 3, 5, 0, 2, "")
+			} else {
+				f.wantState(user, 5, 5, 0, 0, "")
+			}
+		})
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
@@ -16,7 +17,10 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/worker"
 )
 
-const shutdownGrace = 8 * time.Second
+const (
+	shutdownGrace = 8 * time.Second
+	sweepInterval = time.Second
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -53,8 +57,12 @@ func run() error {
 	}
 	defer func() { _ = rdb.Close() }()
 
+	orders := booking.NewService(booking.NewRepo(pool), booking.NewStock(rdb))
+
 	log.Info("worker started", "env", cfg.AppEnv)
-	worker.Run(ctx, log, shutdownGrace)
+	worker.Run(ctx, log, shutdownGrace,
+		worker.Job{Name: "sweep-holds", Every: sweepInterval, Run: orders.SweepHolds},
+	)
 	log.Info("worker stopped")
 	return nil
 }

@@ -145,3 +145,13 @@ func (s *Stock) Commit(ctx context.Context, orderID string) (bool, error) {
 	}
 	return committed, nil
 }
+
+func (s *Stock) ExpiredHolds(ctx context.Context, now time.Time, limit int) ([]string, error) {
+	ids, err := s.rdb.ZRangeArgs(ctx, redis.ZRangeArgs{
+		Key: expiryKey, Start: "-inf", Stop: now.Unix(), ByScore: true, Count: int64(limit),
+	}).Result()
+	if err != nil {
+		return nil, fmt.Errorf("list expired holds: %w", err)
+	}
+	return ids, nil
+}
