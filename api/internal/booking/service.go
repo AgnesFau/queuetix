@@ -171,12 +171,15 @@ func (s *Service) Fail(ctx context.Context, id string) (string, error) {
 }
 
 func (s *Service) finish(ctx context.Context, id, to string) (string, error) {
-	status, err := s.repo.FinishOrder(ctx, id, to)
+	status, changed, err := s.repo.FinishOrder(ctx, id, to)
 	if errors.Is(err, errNotFound) {
 		return "", errOrderNotFound
 	}
 	if err != nil {
 		return "", err
+	}
+	if changed && status == StatusPaidLate {
+		slog.WarnContext(ctx, "order paid too late, refund it manually", "order_id", id)
 	}
 	if status == StatusPaid {
 		_, err = s.stock.Commit(ctx, id)
