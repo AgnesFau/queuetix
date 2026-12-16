@@ -7,6 +7,12 @@ export function salePhase(now: number, opensAt: string, closesAt: string): SaleP
   return now < Date.parse(closesAt) ? "open" : "closed";
 }
 
+const paymentMarginMs = 60_000;
+
+export function paymentDeadline(expiresAt: string): number {
+  return Date.parse(expiresAt) - paymentMarginMs;
+}
+
 export function formatRemaining(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const days = Math.floor(total / 86400);

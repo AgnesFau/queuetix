@@ -30,6 +30,18 @@ export function cancelOrder(id: string): Promise<Order> {
   return api(`/orders/${encodeURIComponent(id)}/cancel`, { method: "POST" });
 }
 
+export type Checkout = {
+  token: string;
+  redirect_url: string;
+  script_url: string;
+  client_key: string;
+  paid: boolean;
+};
+
+export function payOrder(id: string): Promise<Checkout> {
+  return api(`/orders/${encodeURIComponent(id)}/pay`, { method: "POST" });
+}
+
 export async function findPendingOrder(eventId: string): Promise<Order | null> {
   return (await listMyOrders()).find((order) => order.status === "PENDING" && order.event.id === eventId) ?? null;
 }
