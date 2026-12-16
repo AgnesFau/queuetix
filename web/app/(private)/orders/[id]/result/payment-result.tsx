@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback } from "react";
 
-import { buttonClass } from "@/components/button";
+import { buttonClass, primaryButtonClass } from "@/components/button";
 import { FormError } from "@/components/form-error";
 import { formatRupiah } from "@/lib/format";
 import { errorMessage } from "@/lib/messages";
@@ -16,7 +16,7 @@ const results: Record<OrderStatus, { title: string; text: string }> = {
     title: "Menunggu pembayaran",
     text: "Halaman ini diperbarui sendiri setelah pembayaran kamu dikonfirmasi.",
   },
-  PAID: { title: "Pembayaran berhasil", text: "Pesanan kamu sudah lunas." },
+  PAID: { title: "Pembayaran berhasil", text: "Tiket kamu sudah terbit dan dikirim ke email kamu." },
   FAILED: { title: "Pembayaran gagal", text: "Pesanan ini ditutup dan tiketnya dijual kembali." },
   EXPIRED: { title: "Waktu pembayaran habis", text: "Pesanan ini ditutup dan tiketnya dijual kembali." },
   CANCELLED: { title: "Pesanan dibatalkan", text: "Tiketnya sudah dijual kembali." },
@@ -54,6 +54,11 @@ export function PaymentResult() {
       </dl>
       <FormError message={error ? errorMessage(error) : null} />
       <div className="flex flex-wrap gap-3">
+        {order.status === "PAID" && (
+          <Link href="/tickets" className={primaryButtonClass}>
+            Lihat tiket
+          </Link>
+        )}
         <Link href={`/orders/${order.id}`} className={buttonClass}>
           {order.status === "PENDING" ? "Kembali ke pembayaran" : "Lihat pesanan"}
         </Link>
