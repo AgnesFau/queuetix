@@ -61,3 +61,31 @@ func (r *Repo) purchase(ctx context.Context, orderID string) (purchase, error) {
 	}
 	return p, nil
 }
+
+type Ticket struct {
+	ID           string
+	OrderID      string
+	Code         string
+	Status       string
+	CategoryName string
+	EventID      string
+	EventSlug    string
+	EventName    string
+	EventVenue   string
+	StartsAt     time.Time
+}
+
+func (r *Repo) ticketsOf(ctx context.Context, userID string) ([]Ticket, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT t.id::text, t.order_id::text, t.code, t.status, c.name, e.id::text, e.slug, e.name, e.venue, e.starts_at
+		FROM tickets t JOIN ticket_categories c ON c.id = t.category_id JOIN events e ON e.id = c.event_id
+		WHERE t.user_id = $1 ORDER BY e.starts_at, e.id, c.price DESC, c.id, t.id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("select tickets: %w", err)
+	}
+	tickets, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Ticket])
+	if err != nil {
+		return nil, fmt.Errorf("scan tickets: %w", err)
+	}
+	return tickets, nil
+}
