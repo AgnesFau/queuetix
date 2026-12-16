@@ -195,3 +195,23 @@ func TestPaymentsConstraints(t *testing.T) {
 		{"order with payments cannot be deleted", `DELETE FROM orders`, foreignKeyViolation},
 	})
 }
+
+const insertTicket = insertOrder + `;
+	INSERT INTO tickets (order_id, category_id, user_id, code)
+	VALUES ('00000000-0000-7000-8000-00000000000d', '00000000-0000-7000-8000-00000000000c', '00000000-0000-7000-8000-00000000000a', 'C1')`
+
+func TestTicketsConstraints(t *testing.T) {
+	another := func(code string) string {
+		return `INSERT INTO tickets (order_id, category_id, user_id, code) SELECT order_id, category_id, user_id, '` + code + `' FROM tickets`
+	}
+	runConstraintCases(t, insertTicket, []constraintCase{
+		{"second ticket for the order", another("C2"), ""},
+		{"use the ticket", `UPDATE tickets SET status = 'USED'`, ""},
+		{"duplicate code", another("C1"), uniqueViolation},
+		{"empty code", another(""), checkViolation},
+		{"unknown status", `UPDATE tickets SET status = 'LOST'`, checkViolation},
+		{"unknown category", `UPDATE tickets SET category_id = uuidv7()`, foreignKeyViolation},
+		{"unknown user", `UPDATE tickets SET user_id = uuidv7()`, foreignKeyViolation},
+		{"order with tickets cannot be deleted", `DELETE FROM orders`, foreignKeyViolation},
+	})
+}
