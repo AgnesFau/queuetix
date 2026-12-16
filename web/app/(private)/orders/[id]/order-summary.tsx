@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 
 import { Button, primaryButtonClass } from "@/components/button";
@@ -66,6 +66,7 @@ export function OrderSummary() {
 }
 
 function PendingOrder({ order, onChange }: { order: Order; onChange: () => Promise<void> }) {
+  const router = useRouter();
   const now = useNow();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<"pay" | "cancel" | null>(null);
@@ -77,6 +78,7 @@ function PendingOrder({ order, onChange }: { order: Order; onChange: () => Promi
     setPending("pay");
     try {
       const checkout = await payOrder(order.id);
+      let finished = checkout.paid;
       if (!checkout.paid) {
         const result = await openSnap(checkout).catch(() => null);
         if (result === null) {
@@ -86,6 +88,12 @@ function PendingOrder({ order, onChange }: { order: Order; onChange: () => Promi
         if (result === "error") {
           setError("Pembayaran gagal. Coba lagi atau pakai metode lain.");
         }
+        finished = result === "success" || result === "pending";
+      }
+      if (finished) {
+        setPending(null);
+        router.push(`/orders/${order.id}/result`);
+        return;
       }
     } catch (err) {
       setError(errorMessage(err));
