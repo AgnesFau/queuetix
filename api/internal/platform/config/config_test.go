@@ -7,9 +7,10 @@ import (
 )
 
 const (
-	testDB    = "postgres://localhost/test"
-	testRedis = "redis://localhost:6379/0"
-	testJWT   = "0123456789abcdef0123456789abcdef"
+	testDB     = "postgres://localhost/test"
+	testRedis  = "redis://localhost:6379/0"
+	testJWT    = "0123456789abcdef0123456789abcdef"
+	testTicket = "fedcba9876543210fedcba9876543210"
 )
 
 func envFrom(m map[string]string) func(string) (string, bool) {
@@ -28,83 +29,83 @@ func TestLoad(t *testing.T) {
 	}{
 		{
 			name: "defaults applied",
-			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT},
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket},
 		},
 		{
 			name: "all set",
-			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "REDIS_PASSWORD": "secret"},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, RedisPassword: "secret"},
+			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": "secret"},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
 		},
 		{
 			name: "whitespace trimmed",
-			env:  map[string]string{"APP_ENV": " production ", "PORT": " 9000 ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "REDIS_PASSWORD": " secret "},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, RedisPassword: "secret"},
+			env:  map[string]string{"APP_ENV": " production ", "PORT": " 9000 ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": " secret "},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
 		},
 		{
 			name:     "APP_ENV missing",
-			env:      map[string]string{"DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
+			env:      map[string]string{"DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
 			wantErrs: []string{"APP_ENV is required"},
 		},
 		{
 			name:     "APP_ENV empty",
-			env:      map[string]string{"APP_ENV": "  ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
+			env:      map[string]string{"APP_ENV": "  ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
 			wantErrs: []string{"APP_ENV is required"},
 		},
 		{
 			name:     "APP_ENV unknown",
-			env:      map[string]string{"APP_ENV": "staging", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
+			env:      map[string]string{"APP_ENV": "staging", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
 			wantErrs: []string{`APP_ENV="staging" is invalid`},
 		},
 		{
 			name:     "PORT not a number",
-			env:      map[string]string{"APP_ENV": "development", "PORT": "abc", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
+			env:      map[string]string{"APP_ENV": "development", "PORT": "abc", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
 			wantErrs: []string{`PORT="abc" is invalid`},
 		},
 		{
 			name:     "PORT out of range",
-			env:      map[string]string{"APP_ENV": "development", "PORT": "70000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT},
+			env:      map[string]string{"APP_ENV": "development", "PORT": "70000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
 			wantErrs: []string{`PORT="70000" is invalid`},
 		},
 		{
 			name: "trusted proxies parsed",
-			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
 		},
 		{
 			name:     "trusted proxies invalid",
-			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TRUSTED_PROXIES": "10.0.0.0/8,nginx"},
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "TRUSTED_PROXIES": "10.0.0.0/8,nginx"},
 			wantErrs: []string{`TRUSTED_PROXIES: "nginx" is invalid`},
 		},
 		{
 			name: "google configured",
-			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "GOOGLE_REDIRECT_URL": "http://localhost/cb"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, GoogleClientID: "id", GoogleClientSecret: "secret", GoogleRedirectURL: "http://localhost/cb"},
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "GOOGLE_REDIRECT_URL": "http://localhost/cb"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, GoogleClientID: "id", GoogleClientSecret: "secret", GoogleRedirectURL: "http://localhost/cb"},
 		},
 		{
 			name:     "google half configured",
-			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "GOOGLE_CLIENT_ID": "id"},
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "GOOGLE_CLIENT_ID": "id"},
 			wantErrs: []string{"GOOGLE_CLIENT_SECRET is required", "GOOGLE_REDIRECT_URL is required"},
 		},
 		{
 			name: "midtrans configured",
-			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "MIDTRANS_SERVER_KEY": "server", "MIDTRANS_CLIENT_KEY": "client", "MIDTRANS_SNAP_URL": "https://snap.test", "PUBLIC_URL": "https://shop.test"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "MIDTRANS_SERVER_KEY": "server", "MIDTRANS_CLIENT_KEY": "client", "MIDTRANS_SNAP_URL": "https://snap.test", "PUBLIC_URL": "https://shop.test"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
 		},
 		{
 			name:     "midtrans half configured",
-			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "MIDTRANS_SERVER_KEY": "server"},
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "MIDTRANS_SERVER_KEY": "server"},
 			wantErrs: []string{"MIDTRANS_CLIENT_KEY is required", "MIDTRANS_SNAP_URL is required", "PUBLIC_URL is required"},
 		},
 		{
 			name:     "JWT_SECRET too short",
-			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": "short"},
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": "short", "TICKET_SECRET": testTicket},
 			wantErrs: []string{"JWT_SECRET is too short"},
 		},
 		{
 			name:     "all errors reported together",
 			env:      map[string]string{"PORT": "0"},
-			wantErrs: []string{"APP_ENV is required", `PORT="0" is invalid`, "DATABASE_URL is required", "REDIS_URL is required", "JWT_SECRET is required"},
+			wantErrs: []string{"APP_ENV is required", `PORT="0" is invalid`, "DATABASE_URL is required", "REDIS_URL is required", "JWT_SECRET is required", "TICKET_SECRET is required"},
 		},
 	}
 

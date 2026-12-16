@@ -20,6 +20,7 @@ func NewHandler(svc *Service) *Handler {
 
 func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc) {
 	r.GET("/me/tickets", requireUser, h.list)
+	r.GET("/tickets/:id/qr", requireUser, h.qr)
 }
 
 type ticketResponse struct {
@@ -53,4 +54,14 @@ func (h *Handler) list(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"tickets": out})
+}
+
+func (h *Handler) qr(c *gin.Context) {
+	png, err := h.svc.QRCode(c.Request.Context(), auth.CurrentUser(c).UserID, c.Param("id"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.Data(http.StatusOK, "image/png", png)
 }

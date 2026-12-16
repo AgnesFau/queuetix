@@ -89,3 +89,17 @@ func (r *Repo) ticketsOf(ctx context.Context, userID string) ([]Ticket, error) {
 	}
 	return tickets, nil
 }
+
+func (r *Repo) eventOfTicket(ctx context.Context, userID, ticketID string) (string, error) {
+	var eventID string
+	err := r.pool.QueryRow(ctx,
+		`SELECT c.event_id::text FROM tickets t JOIN ticket_categories c ON c.id = t.category_id
+		WHERE t.id = $1 AND t.user_id = $2`, ticketID, userID).Scan(&eventID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("select ticket event: %w", err)
+	}
+	return eventID, nil
+}

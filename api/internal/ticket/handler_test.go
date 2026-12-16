@@ -1,6 +1,7 @@
 package ticket_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
+	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
@@ -26,7 +28,7 @@ func (s *shop) get(user, path string) *httptest.ResponseRecorder {
 		s.T.Fatal(err)
 	}
 	tokens := auth.NewTokenIssuer(secret)
-	ticket.NewHandler(ticket.NewService(ticket.NewRepo(s.Pool))).Routes(router, auth.RequireUser(tokens))
+	ticket.NewHandler(ticket.NewService(ticket.NewRepo(s.Pool), ticket.NewSigner(secret))).Routes(router, auth.RequireUser(tokens))
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	if user != "" {
 		token, err := tokens.Issue(user, auth.RoleUser)
@@ -87,6 +89,40 @@ func TestListMyTickets(t *testing.T) {
 		if ticket.OrderID != orderID || ticket.Status != "VALID" || ticket.CategoryName != "VIP" ||
 			ticket.Event.ID != s.Event.ID || ticket.Event.Slug != s.Event.Slug || ticket.Event.Name != "Konser" {
 			t.Errorf("ticket = %+v", ticket)
+		}
+	}
+}
+
+func TestTicketQR(t *testing.T) {
+	s := newShop(t)
+	buyer, other := s.User(), s.User()
+	s.paidOrder(buyer, 1)
+	id := s.tickets(buyer)[0].ID
+	path := "/tickets/" + id + "/qr"
+
+	rec := s.get(buyer, path)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("qr: %d %v", rec.Code, rec.Header())
+	}
+	token, err := ticket.NewSigner(secret).Sign(id, s.Event.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, err := ticket.QRCode(token); err != nil || !bytes.Equal(rec.Body.Bytes(), want) {
+		t.Fatalf("the image does not hold the ticket token (%v)", err)
+	}
+
+	for name, tt := range map[string]struct {
+		user, path string
+		want       int
+	}{
+		"anonymous":      {"", path, http.StatusUnauthorized},
+		"another user":   {other, path, http.StatusNotFound},
+		"unknown ticket": {buyer, "/tickets/" + uuid.NewV7() + "/qr", http.StatusNotFound},
+		"not an ID":      {buyer, "/tickets/x/qr", http.StatusNotFound},
+	} {
+		if rec := s.get(tt.user, tt.path); rec.Code != tt.want {
+			t.Errorf("%s: %d, want %d", name, rec.Code, tt.want)
 		}
 	}
 }
