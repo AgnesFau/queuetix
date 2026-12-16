@@ -11,12 +11,13 @@ import (
 
 	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
+	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
 const expiryKey = "holds:expiry"
 
 func (s *shop) sweeper() *booking.Service {
-	return booking.NewService(booking.NewRepo(s.pool), booking.NewStock(s.rdb))
+	return booking.NewService(booking.NewRepo(s.pool), booking.NewStock(s.rdb), ticket.Issuer{})
 }
 
 func (s *shop) sweep() {

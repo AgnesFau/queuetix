@@ -23,6 +23,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/testredis"
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 	"github.com/AgnesFau/queuetix/api/internal/server"
+	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
 func TestMain(m *testing.M) {
@@ -53,7 +54,7 @@ func newShop(t *testing.T, vipQuota, festQuota int) *shop {
 	stock := booking.NewStock(rdb)
 	events := event.NewService(event.NewRepo(pool), stock)
 	userID := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
-	booking.NewHandler(booking.NewService(booking.NewRepo(pool), stock)).
+	booking.NewHandler(booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{})).
 		Routes(router, auth.RequireUser(tokens), idempotency.Middleware(rdb, userID), event.NewHandler(events).RequireOpenSale())
 
 	s := &shop{t: t, pool: pool, rdb: rdb, router: router, tokens: tokens, events: events}

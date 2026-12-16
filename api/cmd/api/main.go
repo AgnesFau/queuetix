@@ -23,6 +23,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/server"
+	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
 func main() {
@@ -88,7 +89,7 @@ func main() {
 	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
 
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
-	orders := booking.NewService(booking.NewRepo(pool), stock)
+	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{})
 	booking.NewHandler(orders).
 		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), events.RequireOpenSale())
 
