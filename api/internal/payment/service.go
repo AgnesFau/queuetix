@@ -35,14 +35,15 @@ var (
 )
 
 type Service struct {
+	repo      *Repo
 	orders    *booking.Service
 	rdb       *redis.Client
 	provider  PaymentProvider
 	publicURL string
 }
 
-func NewService(orders *booking.Service, rdb *redis.Client, provider PaymentProvider, publicURL string) *Service {
-	return &Service{orders: orders, rdb: rdb, provider: provider, publicURL: strings.TrimRight(publicURL, "/")}
+func NewService(repo *Repo, orders *booking.Service, rdb *redis.Client, provider PaymentProvider, publicURL string) *Service {
+	return &Service{repo: repo, orders: orders, rdb: rdb, provider: provider, publicURL: strings.TrimRight(publicURL, "/")}
 }
 
 func checkoutKey(orderID string) string { return "checkout:" + orderID }

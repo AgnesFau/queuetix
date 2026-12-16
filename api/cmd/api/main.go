@@ -102,7 +102,7 @@ func main() {
 			SnapURL:   cfg.MidtransSnapURL,
 		})
 	}
-	payment.NewHandler(payment.NewService(orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser)
+	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser)
 
 	srv := &http.Server{
 		Addr:              addr,

@@ -31,5 +31,5 @@ func (s *Service) HandleNotification(ctx context.Context, body []byte) error {
 	if n.Amount != order.TotalAmount {
 		return errAmountMismatch
 	}
-	return nil
+	return s.repo.SaveNotification(ctx, order.ID, s.provider.Name(), n, body)
 }

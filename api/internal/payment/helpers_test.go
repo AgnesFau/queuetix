@@ -65,7 +65,7 @@ func newShop(t *testing.T, provider payment.PaymentProvider, price int64, quota 
 		Shop: base, router: router, tokens: auth.NewTokenIssuer("0123456789abcdef0123456789abcdef"),
 		orders: booking.NewService(booking.NewRepo(base.Pool), base.Stock),
 	}
-	payment.NewHandler(payment.NewService(s.orders, base.Redis, provider, "https://shop.test/")).
+	payment.NewHandler(payment.NewService(payment.NewRepo(base.Pool), s.orders, base.Redis, provider, "https://shop.test/")).
 		Routes(router, auth.RequireUser(s.tokens))
 	return s
 }

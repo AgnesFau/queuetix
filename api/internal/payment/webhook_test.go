@@ -10,6 +10,7 @@ import (
 
 	"github.com/AgnesFau/queuetix/api/internal/payment"
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
+	"github.com/AgnesFau/queuetix/api/internal/testshop"
 )
 
 const serverKey = "server-key"
@@ -98,4 +99,34 @@ func TestWebhookAsksForARetryWhenTheDatabaseIsDown(t *testing.T) {
 func TestWebhookWithoutProvider(t *testing.T) {
 	s := newShop(t, nil, 900_000, 10)
 	wantError(t, s.post("", "/payments/webhook", "{}"), http.StatusServiceUnavailable, "payment_unavailable")
+}
+
+func (s *shop) wantPayments(want int) {
+	s.T.Helper()
+	if got := testshop.Value[int](s.Shop, `SELECT count(*) FROM payments`); got != want {
+		s.T.Errorf("%d payment rows, want %d", got, want)
+	}
+}
+
+func TestWebhookLog(t *testing.T) {
+	s := newWebhookShop(t, 10)
+	order := s.Order(s.orders, s.User(), 1)
+
+	s.mustNotify(notification(order.ID, "pending"))
+	s.wantPayments(1)
+	for range 3 {
+		s.mustNotify(notification(order.ID, "settlement"))
+	}
+	s.wantPayments(2)
+
+	bad := notification(order.ID, "cancel")
+	bad["signature_key"] = "00"
+	wantError(t, s.notify(bad), http.StatusUnauthorized, "invalid_signature")
+	s.wantPayments(2)
+
+	got := testshop.Value[string](s.Shop,
+		`SELECT concat_ws(' ', order_id, provider, provider_txn_id, raw_payload->>'gross_amount') FROM payments WHERE transaction_status = 'settlement'`)
+	if want := order.ID + " midtrans txn-" + order.ID + " 900000.00"; got != want {
+		t.Fatalf("stored %q, want %q", got, want)
+	}
 }
