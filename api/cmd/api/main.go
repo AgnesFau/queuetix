@@ -20,9 +20,11 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/idempotency"
+	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/server"
+	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
 func main() {
@@ -88,7 +90,7 @@ func main() {
 	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
 
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
-	orders := booking.NewService(booking.NewRepo(pool), stock)
+	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))
 	booking.NewHandler(orders).
 		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), events.RequireOpenSale())
 
@@ -103,6 +105,7 @@ func main() {
 		})
 	}
 	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser)
+	ticket.NewHandler(ticket.NewService(ticket.NewRepo(pool), ticket.NewSigner(cfg.TicketSecret))).Routes(router, requireUser)
 
 	srv := &http.Server{
 		Addr:              addr,

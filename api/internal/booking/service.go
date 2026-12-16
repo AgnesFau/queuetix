@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 )
@@ -30,12 +32,22 @@ var (
 )
 
 type Service struct {
-	repo  *Repo
-	stock *Stock
+	repo    *Repo
+	stock   *Stock
+	tickets TicketIssuer
+	emails  EmailQueue
 }
 
-func NewService(repo *Repo, stock *Stock) *Service {
-	return &Service{repo: repo, stock: stock}
+type TicketIssuer interface {
+	Issue(ctx context.Context, tx pgx.Tx, orderID string) error
+}
+
+type EmailQueue interface {
+	Enqueue(ctx context.Context, orderID string) error
+}
+
+func NewService(repo *Repo, stock *Stock, tickets TicketIssuer, emails EmailQueue) *Service {
+	return &Service{repo: repo, stock: stock, tickets: tickets, emails: emails}
 }
 
 type CreateInput struct {
@@ -171,7 +183,7 @@ func (s *Service) Fail(ctx context.Context, id string) (string, error) {
 }
 
 func (s *Service) finish(ctx context.Context, id, to string) (string, error) {
-	status, changed, err := s.repo.FinishOrder(ctx, id, to)
+	status, changed, err := s.repo.FinishOrder(ctx, id, to, func(tx pgx.Tx) error { return s.tickets.Issue(ctx, tx, id) })
 	if errors.Is(err, errNotFound) {
 		return "", errOrderNotFound
 	}
@@ -182,6 +194,9 @@ func (s *Service) finish(ctx context.Context, id, to string) (string, error) {
 		slog.WarnContext(ctx, "order paid too late, refund it manually", "order_id", id)
 	}
 	if status == StatusPaid {
+		if err := s.emails.Enqueue(ctx, id); err != nil {
+			return "", err
+		}
 		_, err = s.stock.Commit(ctx, id)
 	} else {
 		_, err = s.stock.Release(ctx, id)

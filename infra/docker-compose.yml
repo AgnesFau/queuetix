@@ -74,6 +74,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      TICKET_SECRET: ${TICKET_SECRET:?set TICKET_SECRET in .env}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-http://localhost:${HTTP_PORT:-8000}/api/auth/google/callback}
@@ -107,6 +108,12 @@ services:
       PGDATABASE: ${POSTGRES_DB:-queuetix}
       REDIS_URL: redis://redis:6379/0
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${HTTP_PORT:-8000}}
+      TICKET_SECRET: ${TICKET_SECRET:?set TICKET_SECRET in .env}
+      SMTP_ADDR: ${SMTP_ADDR:-mailpit:1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-QueueTix <tiket@queuetix.local>}
     depends_on:
       postgres:
         condition: service_healthy
