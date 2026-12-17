@@ -20,7 +20,7 @@ import { usePoll } from "@/lib/use-poll";
 import { JoinButton } from "../join-button";
 
 function isDone(status: QueueStatus): boolean {
-  return status.state === "admitted";
+  return status.state === "admitted" || status.state === "sold_out";
 }
 
 function delay(latest: QueueStatus | null, attempt: number): number {
@@ -85,6 +85,27 @@ function QueueState({ event, status }: { event: EventDetail; status: QueueStatus
       <p role="status" className="text-xl font-medium">
         Giliran kamu. Membuka halaman pemesanan...
       </p>
+    );
+  }
+  if (status.state === "sold_out") {
+    return (
+      <Message title="Tiket sudah habis" text="Semua tiket konser ini sudah terjual dan antrian ditutup.">
+        <BackToEvent event={event} />
+      </Message>
+    );
+  }
+  if (status.state === "paused") {
+    return (
+      <Message
+        title="Antrian dijeda sebentar"
+        text="Semua tiket sedang ditahan pembeli lain yang belum membayar. Stok mungkin kembali, jadi tetap di halaman ini."
+      >
+        <p>
+          Posisi kamu di antrian{" "}
+          <span className="font-semibold tabular-nums">{status.position?.toLocaleString("id-ID")}</span>
+        </p>
+        <KeepOpen />
+      </Message>
     );
   }
   return (
