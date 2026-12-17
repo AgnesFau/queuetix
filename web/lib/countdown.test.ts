@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatRemaining, paymentDeadline, salePhase } from "./countdown.ts";
+import { formatRemaining, paymentDeadline, queueOpensAt, salePhase } from "./countdown.ts";
 
 const opens = "2026-12-20T10:00:00Z";
 const closes = "2026-12-21T10:00:00Z";
@@ -11,6 +11,10 @@ test("salePhase boundaries", () => {
   assert.equal(salePhase(Date.parse(opens), opens, closes), "open");
   assert.equal(salePhase(Date.parse(closes) - 1, opens, closes), "open");
   assert.equal(salePhase(Date.parse(closes), opens, closes), "closed");
+});
+
+test("the queue opens 15 minutes before the sale", () => {
+  assert.equal(queueOpensAt(opens), Date.parse("2026-12-20T09:45:00Z"));
 });
 
 test("formatRemaining", () => {

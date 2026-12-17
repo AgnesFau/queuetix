@@ -4,9 +4,9 @@ import { Suspense } from "react";
 
 import { SiteHeader } from "@/components/site-header";
 import { getEvent } from "@/lib/events";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatRupiah } from "@/lib/format";
 
-import { OrderForm } from "./order-form";
+import { JoinButton } from "./join-button";
 import { SaleStatus } from "./sale-status";
 
 type Props = PageProps<"/events/[slug]">;
@@ -51,7 +51,15 @@ async function EventContent({ params }: Pick<Props, "params">) {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Kategori tiket</h2>
-        <OrderForm event={event} />
+        <ul className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          {event.categories.map((category) => (
+            <li key={category.id} className="flex min-h-14 items-center justify-between gap-4 py-2">
+              <span className="min-w-0 break-words">{category.name}</span>
+              <span className="shrink-0 font-medium tabular-nums">{formatRupiah(category.price)}</span>
+            </li>
+          ))}
+        </ul>
+        <JoinButton event={event} />
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Penjualan: {formatDateTime(event.sale_opens_at)} sampai {formatDateTime(event.sale_closes_at)}
         </p>

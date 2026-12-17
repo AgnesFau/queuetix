@@ -7,6 +7,12 @@ export function salePhase(now: number, opensAt: string, closesAt: string): SaleP
   return now < Date.parse(closesAt) ? "open" : "closed";
 }
 
+const preQueueMs = 15 * 60_000;
+
+export function queueOpensAt(opensAt: string): number {
+  return Date.parse(opensAt) - preQueueMs;
+}
+
 const paymentMarginMs = 60_000;
 
 export function paymentDeadline(expiresAt: string): number {
