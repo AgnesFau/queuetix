@@ -23,6 +23,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
+	"github.com/AgnesFau/queuetix/api/internal/queue"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
@@ -85,9 +86,12 @@ func main() {
 
 	requireUser := auth.RequireUser(tokens)
 	stock := booking.NewStock(rdb)
-	events := event.NewHandler(event.NewService(event.NewRepo(pool), stock))
+	eventService := event.NewService(event.NewRepo(pool), stock)
+	events := event.NewHandler(eventService)
 	events.PublicRoutes(router)
 	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
+
+	queue.NewHandler(queue.NewService(eventService, rdb)).Routes(router, requireUser)
 
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
 	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))
