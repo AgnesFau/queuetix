@@ -160,6 +160,10 @@ func (s *Service) Schedule(ctx context.Context, id string) (Event, error) {
 	return e, err
 }
 
+func (s *Service) OpenSales(ctx context.Context, now time.Time) ([]Event, error) {
+	return s.repo.OpenSales(ctx, now)
+}
+
 func (s *Service) CheckSaleOpen(ctx context.Context, id string, now time.Time) error {
 	e, err := s.Schedule(ctx, id)
 	switch {

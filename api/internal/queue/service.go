@@ -11,6 +11,7 @@ import (
 
 	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
+	"github.com/AgnesFau/queuetix/api/scripts/lua"
 )
 
 const PreQueueWindow = 15 * time.Minute
@@ -45,8 +46,8 @@ func (s *Service) Join(ctx context.Context, eventID, userID string, now time.Tim
 	if e.SaleClosed(now) {
 		return event.ErrSaleClosed
 	}
-	entry := redis.Z{Score: score(now, e.SaleOpensAt, rand.Float64()), Member: userID}
-	if err := s.rdb.ZAddNX(ctx, queueKey(e.ID), entry).Err(); err != nil {
+	keys := []string{queueKey(e.ID), admittedKey(e.ID, userID)}
+	if err := lua.Join.Run(ctx, s.rdb, keys, score(now, e.SaleOpensAt, rand.Float64()), userID).Err(); err != nil {
 		return fmt.Errorf("join queue: %w", err)
 	}
 	return nil

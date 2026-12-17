@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -133,6 +134,19 @@ func (r *Repo) PublishedEvents(ctx context.Context) ([]Event, error) {
 	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) { return scanEvent(row) })
 	if err != nil {
 		return nil, fmt.Errorf("scan published events: %w", err)
+	}
+	return events, nil
+}
+
+func (r *Repo) OpenSales(ctx context.Context, now time.Time) ([]Event, error) {
+	rows, err := r.pool.Query(ctx,
+		`SELECT `+eventColumns+` FROM events WHERE status = 'PUBLISHED' AND sale_opens_at <= $1 AND sale_closes_at > $1 ORDER BY id`, now)
+	if err != nil {
+		return nil, fmt.Errorf("select open sales: %w", err)
+	}
+	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) { return scanEvent(row) })
+	if err != nil {
+		return nil, fmt.Errorf("scan open sales: %w", err)
 	}
 	return events, nil
 }

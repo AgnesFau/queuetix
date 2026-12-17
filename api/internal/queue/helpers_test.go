@@ -25,9 +25,10 @@ func TestMain(m *testing.M) {
 
 type venue struct {
 	*testshop.Shop
-	queue  *queue.Service
-	router *gin.Engine
-	tokens *auth.TokenIssuer
+	queue    *queue.Service
+	admitter *queue.Admitter
+	router   *gin.Engine
+	tokens   *auth.TokenIssuer
 }
 
 func newVenue(t *testing.T) *venue {
@@ -39,7 +40,7 @@ func newVenue(t *testing.T) *venue {
 	}
 	v := &venue{
 		Shop: base, router: router, tokens: auth.NewTokenIssuer("0123456789abcdef0123456789abcdef"),
-		queue: queue.NewService(base.Events, base.Redis),
+		queue: queue.NewService(base.Events, base.Redis), admitter: queue.NewAdmitter(base.Events, base.Redis),
 	}
 	queue.NewHandler(v.queue).Routes(router, auth.RequireUser(v.tokens))
 	return v
@@ -66,6 +67,13 @@ func (v *venue) join(e event.Event, now time.Time, users ...string) {
 		if err := v.queue.Join(v.T.Context(), e.ID, user, now); err != nil {
 			v.T.Fatal(err)
 		}
+	}
+}
+
+func (v *venue) admit(now time.Time) {
+	v.T.Helper()
+	if err := v.admitter.Admit(v.T.Context(), now); err != nil {
+		v.T.Fatal(err)
 	}
 }
 
