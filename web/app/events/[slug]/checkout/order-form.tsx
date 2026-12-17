@@ -16,7 +16,7 @@ import { withNext } from "@/lib/next-path";
 import { createOrder, findPendingOrder } from "@/lib/orders";
 import { useNow } from "@/lib/use-now";
 
-export function OrderForm({ event }: { event: EventDetail }) {
+export function OrderForm({ event, admissionToken }: { event: EventDetail; admissionToken: string }) {
   const router = useRouter();
   const now = useNow();
   const open = now !== null && salePhase(now, event.sale_opens_at, event.sale_closes_at) === "open";
@@ -40,13 +40,17 @@ export function OrderForm({ event }: { event: EventDetail }) {
     setError(null);
     setPending(true);
     try {
-      const { id } = await createOrder(order, checkoutKey.for(order));
+      const { id } = await createOrder(order, checkoutKey.for(order), admissionToken);
       checkoutKey.reset();
       setQuantities({});
       router.push(`/orders/${id}`);
     } catch (err) {
       if (err instanceof ApiError && err.code === "unauthorized") {
-        router.push(withNext("/login", `/events/${event.slug}`));
+        router.push(withNext("/login", `/events/${event.slug}/checkout`));
+        return;
+      }
+      if (err instanceof ApiError && err.code === "admission_required") {
+        router.replace(`/events/${event.slug}/queue`);
         return;
       }
       setError(errorMessage(err));

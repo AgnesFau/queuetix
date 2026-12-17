@@ -13,8 +13,16 @@ export type Order = {
   items: { category_id: string; category_name: string; quantity: number; unit_price: number }[];
 };
 
-export function createOrder(order: OrderRequest, idempotencyKey: string): Promise<{ id: string }> {
-  return api("/orders", { method: "POST", body: order, headers: { "Idempotency-Key": idempotencyKey } });
+export function createOrder(
+  order: OrderRequest,
+  idempotencyKey: string,
+  admissionToken: string,
+): Promise<{ id: string }> {
+  return api("/orders", {
+    method: "POST",
+    body: order,
+    headers: { "Idempotency-Key": idempotencyKey, "X-Admission-Token": admissionToken },
+  });
 }
 
 export async function listMyOrders(): Promise<Order[]> {

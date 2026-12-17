@@ -37,12 +37,15 @@ function Room({ event, onRejoin }: { event: EventDetail; onRejoin: () => void })
   const load = useCallback(() => getQueueStatus(event.id), [event.id]);
   const { data: status, error } = usePoll(load, isDone, delay);
   const code = error instanceof ApiError ? error.code : null;
+  const admitted = status?.state === "admitted";
 
   useEffect(() => {
-    if (code === "unauthorized") {
+    if (admitted) {
+      router.replace(`/events/${event.slug}/checkout`);
+    } else if (code === "unauthorized") {
       router.replace(withNext("/login", `/events/${event.slug}/queue`));
     }
-  }, [code, router, event.slug]);
+  }, [admitted, code, router, event.slug]);
 
   if (code === "not_in_queue") {
     return (
@@ -76,6 +79,13 @@ function Room({ event, onRejoin }: { event: EventDetail; onRejoin: () => void })
 function QueueState({ event, status }: { event: EventDetail; status: QueueStatus }) {
   if (status.state === "waiting_open") {
     return <BeforeOpening opensAt={event.sale_opens_at} />;
+  }
+  if (status.state === "admitted") {
+    return (
+      <p role="status" className="text-xl font-medium">
+        Giliran kamu. Membuka halaman pemesanan...
+      </p>
+    );
   }
   return (
     <section aria-label="Status antrian" className="flex flex-col gap-6">
