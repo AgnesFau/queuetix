@@ -35,6 +35,7 @@ type statusResponse struct {
 	State         string `json:"state"`
 	Position      *int   `json:"position"`
 	EstimatedWait *int   `json:"estimated_wait"`
+	RetryAfter    *int   `json:"retry_after"`
 }
 
 func (h *Handler) status(c *gin.Context) {
@@ -48,6 +49,7 @@ func (h *Handler) status(c *gin.Context) {
 		State:         status.State,
 		Position:      optional(status.Position),
 		EstimatedWait: optional(int(status.EstimatedWait.Seconds())),
+		RetryAfter:    optional(int(status.RetryAfter.Seconds())),
 	})
 }
 

@@ -24,6 +24,7 @@ type Status struct {
 	State         string
 	Position      int
 	EstimatedWait time.Duration
+	RetryAfter    time.Duration
 }
 
 func (s *Service) Status(ctx context.Context, eventID, userID string, now time.Time) (Status, error) {
@@ -42,10 +43,15 @@ func (s *Service) Status(ctx context.Context, eventID, userID string, now time.T
 		return Status{}, fmt.Errorf("read queue position: %w", err)
 	}
 	if now.Before(e.SaleOpensAt) {
-		return Status{State: StateWaitingOpen}, nil
+		return Status{State: StateWaitingOpen, RetryAfter: retryBeforeOpening(e.SaleOpensAt.Sub(now))}, nil
 	}
 	position := int(rank) + 1
-	return Status{State: StateWaiting, Position: position, EstimatedWait: estimatedWait(position, e.AdmissionRate)}, nil
+	return Status{
+		State:         StateWaiting,
+		Position:      position,
+		EstimatedWait: estimatedWait(position, e.AdmissionRate),
+		RetryAfter:    retryInQueue(position, e.AdmissionRate),
+	}, nil
 }
 
 func estimatedWait(position, rate int) time.Duration {

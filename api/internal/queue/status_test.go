@@ -54,7 +54,7 @@ func TestStatusResponse(t *testing.T) {
 
 	v.join(v.Event, time.Now(), user)
 	rec := v.do(user, http.MethodGet, path)
-	if want := `{"state":"waiting","position":1,"estimated_wait":1}`; rec.Code != http.StatusOK || rec.Body.String() != want {
+	if want := `{"state":"waiting","position":1,"estimated_wait":1,"retry_after":3}`; rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Fatalf("got %d %s, want %s", rec.Code, rec.Body, want)
 	}
 }
