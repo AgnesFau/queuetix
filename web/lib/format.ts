@@ -14,6 +14,10 @@ export function formatRupiah(amount: number): string {
   return amount === 0 ? "Gratis" : rupiah.format(amount);
 }
 
+export function formatWait(seconds: number): string {
+  return seconds < 60 ? "kurang dari 1 menit" : `sekitar ${Math.ceil(seconds / 60)} menit`;
+}
+
 export function formatDateTime(iso: string): string {
   const value = new Date(iso);
   return `${date.format(value)}, ${time.format(value)} WIB`;
