@@ -69,3 +69,51 @@ func TestPollingDoesNotReachTheDatabase(t *testing.T) {
 		t.Fatalf("status = %+v", got)
 	}
 }
+
+func TestAdmittedBuyerGetsTheToken(t *testing.T) {
+	v := newVenue(t)
+	first, second := uuid.NewV7(), uuid.NewV7()
+	opens := time.Now().Add(-10 * time.Minute)
+	e := v.newEvent(opens, 1, 10)
+	v.join(e, opens, first)
+	v.join(e, opens.Add(time.Second), second)
+	v.admit(opens)
+	v.admit(opens.Add(time.Second))
+
+	token := v.Redis.Get(t.Context(), "admitted:"+e.ID+":"+first).Val()
+	want := `{"state":"admitted","position":null,"estimated_wait":null,"retry_after":null,"admission_token":"` + token + `"}`
+	for range 2 {
+		rec := v.do(first, http.MethodGet, "/queue/"+e.ID+"/status")
+		if token == "" || rec.Code != http.StatusOK || rec.Body.String() != want || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("got %d %s, want %s", rec.Code, rec.Body, want)
+		}
+	}
+	if got := v.status(e.ID, second, time.Now()); got.State != queue.StateWaiting || got.Position != 1 || got.Token != "" {
+		t.Fatalf("second buyer: %+v", got)
+	}
+
+	v.Redis.Del(t.Context(), "admitted:"+e.ID+":"+first)
+	wantError(t, v.do(first, http.MethodGet, "/queue/"+e.ID+"/status"), http.StatusNotFound, "not_in_queue")
+}
+
+func TestStatusNeverLosesABuyerBeingAdmitted(t *testing.T) {
+	v := newVenue(t)
+	opens := time.Now().Add(-10 * time.Minute)
+	e := v.newEvent(opens, 100, 10)
+	v.join(e, opens, "ayu")
+	v.admit(opens)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 300 {
+			if _, err := v.queue.Status(t.Context(), e.ID, "ayu", time.Now()); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	time.Sleep(5 * time.Millisecond)
+	v.admit(opens.Add(time.Second))
+	<-done
+}
