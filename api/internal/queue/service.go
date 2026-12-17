@@ -27,7 +27,7 @@ type Service struct {
 }
 
 func NewService(events Events, rdb *redis.Client) *Service {
-	return &Service{events: events, rdb: rdb}
+	return &Service{events: newScheduleCache(events), rdb: rdb}
 }
 
 func queueKey(eventID string) string {

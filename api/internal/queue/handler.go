@@ -20,6 +20,7 @@ func NewHandler(svc *Service) *Handler {
 
 func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc) {
 	r.POST("/queue/:event/join", requireUser, h.join)
+	r.GET("/queue/:event/status", requireUser, h.status)
 }
 
 func (h *Handler) join(c *gin.Context) {
@@ -28,4 +29,31 @@ func (h *Handler) join(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+type statusResponse struct {
+	State         string `json:"state"`
+	Position      *int   `json:"position"`
+	EstimatedWait *int   `json:"estimated_wait"`
+}
+
+func (h *Handler) status(c *gin.Context) {
+	status, err := h.svc.Status(c.Request.Context(), c.Param("event"), auth.CurrentUser(c).UserID, time.Now())
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, statusResponse{
+		State:         status.State,
+		Position:      optional(status.Position),
+		EstimatedWait: optional(int(status.EstimatedWait.Seconds())),
+	})
+}
+
+func optional(n int) *int {
+	if n == 0 {
+		return nil
+	}
+	return &n
 }
