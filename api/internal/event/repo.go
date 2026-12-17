@@ -111,7 +111,10 @@ func (r *Repo) ListEvents(ctx context.Context) ([]Event, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scan events: %w", err)
 	}
+	return r.withCategories(ctx, events)
+}
 
+func (r *Repo) withCategories(ctx context.Context, events []Event) ([]Event, error) {
 	ids := make([]string, len(events))
 	for i, e := range events {
 		ids[i] = e.ID
@@ -148,7 +151,7 @@ func (r *Repo) OpenSales(ctx context.Context, now time.Time) ([]Event, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scan open sales: %w", err)
 	}
-	return events, nil
+	return r.withCategories(ctx, events)
 }
 
 func (r *Repo) EventBySlug(ctx context.Context, slug string) (Event, error) {

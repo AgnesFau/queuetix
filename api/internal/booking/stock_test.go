@@ -53,8 +53,8 @@ func TestLoadOverwritesStock(t *testing.T) {
 	if err := f.stock.Load(context.Background(), f.event, map[string]int{f.catA: 9}); err != nil {
 		t.Fatal(err)
 	}
-	f.wantInt(stockKey(f.event, f.catA), 9)
-	f.wantInt(stockKey(f.event, f.catB), 7)
+	f.wantInt(StockKey(f.event, f.catA), 9)
+	f.wantInt(StockKey(f.event, f.catB), 7)
 }
 
 func (f *stockFixture) hold(user string, a, b int) (string, error) {
@@ -71,9 +71,9 @@ func (f *stockFixture) hold(user string, a, b int) (string, error) {
 
 func (f *stockFixture) wantState(user string, a, b, active, bought int, pending string) {
 	f.t.Helper()
-	f.wantInt(stockKey(f.event, f.catA), a)
-	f.wantInt(stockKey(f.event, f.catB), b)
-	f.wantInt(activeKey(f.event), active)
+	f.wantInt(StockKey(f.event, f.catA), a)
+	f.wantInt(StockKey(f.event, f.catB), b)
+	f.wantInt(ActiveHoldsKey(f.event), active)
 	f.wantInt(boughtKey(f.event, user), bought)
 	if got := f.rdb.Get(context.Background(), pendingKey(f.event, user)).Val(); got != pending {
 		f.t.Errorf("pending = %q, want %q", got, pending)
@@ -177,7 +177,7 @@ func TestHoldRejectsInvalidQuantity(t *testing.T) {
 			t.Errorf("items %v accepted", items)
 		}
 	}
-	f.wantInt(stockKey(f.event, f.catA), 5)
+	f.wantInt(StockKey(f.event, f.catA), 5)
 }
 
 func (f *stockFixture) wantNoHold(order string) {
@@ -274,9 +274,9 @@ func TestAdjust(t *testing.T) {
 		if err := f.stock.Adjust(ctx, f.event, f.catA, step.delta); !errors.Is(err, step.wantErr) {
 			t.Fatalf("adjust %d: err = %v, want %v", step.delta, err, step.wantErr)
 		}
-		f.wantInt(stockKey(f.event, f.catA), step.want)
+		f.wantInt(StockKey(f.event, f.catA), step.want)
 	}
-	f.wantInt(stockKey(f.event, f.catB), 5)
+	f.wantInt(StockKey(f.event, f.catB), 5)
 	if err := f.stock.Adjust(ctx, f.event, uuid.NewV7(), 1); err == nil {
 		t.Fatal("adjusting unknown stock must fail")
 	}
@@ -308,7 +308,7 @@ func TestAdjustWhileTicketsAreHeld(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	f.wantInt(stockKey(f.event, f.catA), int(quota.Load()-held.Load()))
+	f.wantInt(StockKey(f.event, f.catA), int(quota.Load()-held.Load()))
 	if held.Load() > quota.Load() {
 		t.Fatalf("%d held with a quota of %d", held.Load(), quota.Load())
 	}
