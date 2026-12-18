@@ -9,6 +9,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/AgnesFau/queuetix/api/internal/booking"
 	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/scripts/lua"
 )
@@ -63,5 +64,9 @@ func (a *Admitter) admitEvent(ctx context.Context, e event.Event, now time.Time)
 	for range min(waiting, most) {
 		args = append(args, rand.Text())
 	}
-	return lua.Admit.Run(ctx, a.rdb, []string{queueKey(e.ID), clockKey(e.ID)}, args...).Err()
+	keys := []string{queueKey(e.ID), clockKey(e.ID), stateKey(e.ID), booking.ActiveHoldsKey(e.ID)}
+	for _, c := range e.Categories {
+		keys = append(keys, booking.StockKey(e.ID, c.ID))
+	}
+	return lua.Admit.Run(ctx, a.rdb, keys, args...).Err()
 }

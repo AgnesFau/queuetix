@@ -43,7 +43,7 @@ func NewStock(rdb *redis.Client) *Stock {
 	return &Stock{rdb: rdb}
 }
 
-func stockKey(eventID, categoryID string) string {
+func StockKey(eventID, categoryID string) string {
 	return "stock:" + eventID + ":" + categoryID
 }
 
@@ -55,7 +55,7 @@ func pendingKey(eventID, userID string) string {
 	return "pending:" + eventID + ":" + userID
 }
 
-func activeKey(eventID string) string {
+func ActiveHoldsKey(eventID string) string {
 	return "holds_active:" + eventID
 }
 
@@ -67,7 +67,7 @@ func (s *Stock) Load(ctx context.Context, eventID string, available map[string]i
 	keys := make([]string, 0, len(available))
 	args := make([]any, 0, len(available))
 	for categoryID, n := range available {
-		keys = append(keys, stockKey(eventID, categoryID))
+		keys = append(keys, StockKey(eventID, categoryID))
 		args = append(args, n)
 	}
 	if err := lua.Load.Run(ctx, s.rdb, keys, args...).Err(); err != nil {
@@ -87,12 +87,12 @@ func (s *Stock) Hold(ctx context.Context, h Hold) error {
 	}
 
 	keys := []string{
-		pendingKey(h.EventID, h.UserID), boughtKey(h.EventID, h.UserID), activeKey(h.EventID),
+		pendingKey(h.EventID, h.UserID), boughtKey(h.EventID, h.UserID), ActiveHoldsKey(h.EventID),
 		holdKey(h.OrderID), expiryKey,
 	}
 	args := []any{h.OrderID, h.EventID, h.UserID, MaxTicketsPerUser, h.ExpiresAt.Unix()}
 	for categoryID, quantity := range h.Items {
-		keys = append(keys, stockKey(h.EventID, categoryID))
+		keys = append(keys, StockKey(h.EventID, categoryID))
 		args = append(args, categoryID, quantity)
 	}
 
@@ -123,7 +123,7 @@ func (s *Stock) Release(ctx context.Context, orderID string) (bool, error) {
 }
 
 func (s *Stock) Adjust(ctx context.Context, eventID, categoryID string, delta int) error {
-	keys := []string{stockKey(eventID, categoryID), "adjust:" + uuid.NewV7()}
+	keys := []string{StockKey(eventID, categoryID), "adjust:" + uuid.NewV7()}
 	result, err := lua.Adjust.Run(ctx, s.rdb, keys, delta, operationTTLSeconds).Text()
 	if err != nil {
 		return fmt.Errorf("adjust stock: %w", err)
