@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/testdb"
 	"github.com/AgnesFau/queuetix/api/internal/platform/testredis"
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
+	"github.com/AgnesFau/queuetix/api/internal/queue"
 	"github.com/AgnesFau/queuetix/api/internal/server"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
@@ -42,6 +44,9 @@ type shop struct {
 	event  event.Event
 	vip    event.Category
 	fest   event.Category
+
+	admissions *queue.Admissions
+	admitting  sync.Mutex
 }
 
 func newShop(t *testing.T, vipQuota, festQuota int) *shop {
@@ -54,11 +59,12 @@ func newShop(t *testing.T, vipQuota, festQuota int) *shop {
 	tokens := auth.NewTokenIssuer("0123456789abcdef0123456789abcdef")
 	stock := booking.NewStock(rdb)
 	events := event.NewService(event.NewRepo(pool), stock)
+	admissions := queue.NewAdmissions(rdb)
 	userID := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
 	booking.NewHandler(booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))).
-		Routes(router, auth.RequireUser(tokens), idempotency.Middleware(rdb, userID), event.NewHandler(events).RequireOpenSale())
+		Routes(router, auth.RequireUser(tokens), idempotency.Middleware(rdb, userID), admissions.Require(), event.NewHandler(events).RequireOpenSale())
 
-	s := &shop{t: t, pool: pool, rdb: rdb, router: router, tokens: tokens, events: events}
+	s := &shop{t: t, pool: pool, rdb: rdb, router: router, tokens: tokens, events: events, admissions: admissions}
 	s.event, s.vip, s.fest = s.newEvent(vipQuota, festQuota)
 	return s
 }
@@ -108,7 +114,40 @@ func (s *shop) newUsers(n int) []string {
 }
 
 func (s *shop) do(user, method, path, key, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	return s.send(user, key, httptest.NewRequest(method, path, strings.NewReader(body)))
+}
+
+func (s *shop) order(user, token, key, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(body))
+	req.Header.Set(queue.AdmissionHeader, token)
+	return s.send(user, key, req)
+}
+
+func (s *shop) checkout(user, key, body string) *httptest.ResponseRecorder {
+	var in struct {
+		EventID string `json:"event_id"`
+	}
+	if err := json.Unmarshal([]byte(body), &in); err != nil {
+		s.t.Error(err)
+	}
+	return s.order(user, s.admit(in.EventID, user), key, body)
+}
+
+func (s *shop) admit(eventID, user string) string {
+	s.admitting.Lock()
+	defer s.admitting.Unlock()
+	ctx := context.Background()
+	if token, err := s.rdb.Get(ctx, "admitted:"+eventID+":"+user).Result(); err == nil {
+		return token
+	}
+	token, err := s.admissions.Issue(ctx, eventID, user)
+	if err != nil {
+		s.t.Error(err)
+	}
+	return token
+}
+
+func (s *shop) send(user, key string, req *http.Request) *httptest.ResponseRecorder {
 	if user != "" {
 		token, err := s.tokens.Issue(user, auth.RoleUser)
 		if err != nil {
@@ -136,7 +175,7 @@ func (s *shop) body(vip, fest int) string {
 }
 
 func (s *shop) buy(user string, vip, fest int) *httptest.ResponseRecorder {
-	return s.do(user, http.MethodPost, "/orders", uuid.NewV7(), s.body(vip, fest))
+	return s.checkout(user, uuid.NewV7(), s.body(vip, fest))
 }
 
 type order struct {

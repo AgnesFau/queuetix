@@ -96,7 +96,7 @@ func main() {
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
 	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))
 	booking.NewHandler(orders).
-		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), events.RequireOpenSale())
+		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), queue.NewAdmissions(rdb).Require(), events.RequireOpenSale())
 
 	var provider payment.PaymentProvider
 	if cfg.MidtransServerKey == "" {

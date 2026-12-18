@@ -57,12 +57,12 @@ func TestCreateOrderRejected(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			wantError(t, s.do(user, http.MethodPost, "/orders", uuid.NewV7(), tt.body), tt.status, tt.code)
+			wantError(t, s.checkout(user, uuid.NewV7(), tt.body), tt.status, tt.code)
 		})
 	}
 
-	wantError(t, s.do("", http.MethodPost, "/orders", "k", s.body(1, 0)), http.StatusUnauthorized, "unauthorized")
-	wantError(t, s.do(user, http.MethodPost, "/orders", "", s.body(1, 0)), http.StatusBadRequest, "invalid_request")
+	wantError(t, s.order("", "", "k", s.body(1, 0)), http.StatusUnauthorized, "unauthorized")
+	wantError(t, s.checkout(user, "", s.body(1, 0)), http.StatusBadRequest, "invalid_request")
 	s.exec(`UPDATE events SET sale_opens_at = now() + interval '1 minute' WHERE id = $1`, s.event.ID)
 	wantError(t, s.buy(user, 1, 0), http.StatusForbidden, "sale_not_open")
 
@@ -100,10 +100,10 @@ func TestRetryAfterTheStoredResponseIsLost(t *testing.T) {
 	s := newShop(t, 10, 10)
 	user := s.newUsers(1)[0]
 	key := uuid.NewV7()
-	first := decode[order](t, s.do(user, http.MethodPost, "/orders", key, s.body(1, 1)), http.StatusCreated)
+	first := decode[order](t, s.checkout(user, key, s.body(1, 1)), http.StatusCreated)
 	s.rdb.Del(context.Background(), "idem:"+user+":"+key)
 
-	second := decode[order](t, s.do(user, http.MethodPost, "/orders", key, s.body(1, 1)), http.StatusCreated)
+	second := decode[order](t, s.checkout(user, key, s.body(1, 1)), http.StatusCreated)
 
 	if second.ID != first.ID || len(second.Items) != 2 {
 		t.Fatalf("second = %+v, want order %s", second, first.ID)

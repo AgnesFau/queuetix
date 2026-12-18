@@ -105,7 +105,7 @@ func TestDoubleClickCreatesOneOrder(t *testing.T) {
 	s := newShop(t, 10, 10)
 	user := s.newUsers(1)[0]
 	send := func(int) *httptest.ResponseRecorder {
-		return s.do(user, http.MethodPost, "/orders", "click-1", s.body(1, 1))
+		return s.checkout(user, "click-1", s.body(1, 1))
 	}
 
 	results := inParallel(50, send)
@@ -133,7 +133,7 @@ func TestDoubleClickWithoutTheRedisLock(t *testing.T) {
 	user := s.newUsers(1)[0]
 	results := inParallel(50, func(int) *httptest.ResponseRecorder {
 		s.rdb.Del(t.Context(), "idem:"+user+":click-1")
-		return s.do(user, http.MethodPost, "/orders", "click-1", s.body(1, 1))
+		return s.checkout(user, "click-1", s.body(1, 1))
 	})
 	for _, rec := range results {
 		if rec.Code != http.StatusCreated && rec.Code != http.StatusConflict {
