@@ -21,6 +21,10 @@ type Event struct {
 	Categories    []Category
 }
 
+func (e Event) SaleClosed(now time.Time) bool {
+	return e.Status != StatusPublished || !now.Before(e.SaleClosesAt)
+}
+
 type Category struct {
 	ID      string
 	EventID string

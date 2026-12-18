@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/AgnesFau/queuetix/api/internal/booking"
+	"github.com/AgnesFau/queuetix/api/internal/event"
 	"github.com/AgnesFau/queuetix/api/internal/platform/config"
 	"github.com/AgnesFau/queuetix/api/internal/platform/database"
 	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
@@ -17,6 +18,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/mailer"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/platform/worker"
+	"github.com/AgnesFau/queuetix/api/internal/queue"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
@@ -24,6 +26,7 @@ const (
 	shutdownGrace = 8 * time.Second
 	sweepInterval = time.Second
 	emailInterval = time.Second
+	admitInterval = 200 * time.Millisecond
 )
 
 func main() {
@@ -69,10 +72,13 @@ func run() error {
 	}
 	emails := jobqueue.New(rdb, jobqueue.TicketEmails)
 	emailer := ticket.NewEmailer(ticket.NewRepo(pool), ticket.NewSigner(cfg.TicketSecret), smtp, cfg.PublicURL)
-	orders := booking.NewService(booking.NewRepo(pool), booking.NewStock(rdb), ticket.Issuer{}, emails)
+	stock := booking.NewStock(rdb)
+	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, emails)
+	admitter := queue.NewAdmitter(event.NewService(event.NewRepo(pool), stock), rdb)
 
 	log.Info("worker started", "env", cfg.AppEnv)
 	worker.Run(ctx, log, shutdownGrace,
+		worker.Job{Name: "admit-buyers", Every: admitInterval, Run: admitter.Run},
 		worker.Job{Name: "sweep-holds", Every: sweepInterval, Run: orders.SweepHolds},
 		worker.Job{Name: "send-ticket-emails", Every: emailInterval, Run: func(ctx context.Context) (bool, error) {
 			return emails.Process(ctx, emailer.SendTickets)

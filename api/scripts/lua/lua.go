@@ -21,6 +21,10 @@ var (
 	enqueue string
 	//go:embed claim.lua
 	claim string
+	//go:embed join.lua
+	join string
+	//go:embed admit.lua
+	admit string
 )
 
 var (
@@ -31,4 +35,6 @@ var (
 	Commit  = redis.NewScript(commit)
 	Enqueue = redis.NewScript(enqueue)
 	Claim   = redis.NewScript(claim)
+	Join    = redis.NewScript(join)
+	Admit   = redis.NewScript(admit)
 )
