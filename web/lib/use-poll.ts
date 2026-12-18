@@ -9,12 +9,17 @@ function isFinal(error: unknown): boolean {
   return error instanceof ApiError && error.status >= 400 && error.status < 500;
 }
 
-export function usePoll<T>(load: () => Promise<T>, isDone: (data: T) => boolean) {
+type Delay<T> = (latest: T | null, attempt: number) => number;
+
+const defaultDelay: Delay<unknown> = (_, attempt) => pollDelay(attempt);
+
+export function usePoll<T>(load: () => Promise<T>, isDone: (data: T) => boolean, delay: Delay<T> = defaultDelay) {
   const [state, setState] = useState<{ data: T | null; error: unknown }>({ data: null, error: null });
 
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let latest: T | null = null;
 
     async function poll(attempt: number) {
       let done = false;
@@ -23,6 +28,7 @@ export function usePoll<T>(load: () => Promise<T>, isDone: (data: T) => boolean)
         if (stopped) {
           return;
         }
+        latest = data;
         setState({ data, error: null });
         done = isDone(data);
       } catch (error) {
@@ -33,7 +39,7 @@ export function usePoll<T>(load: () => Promise<T>, isDone: (data: T) => boolean)
         done = isFinal(error);
       }
       if (!done) {
-        timer = setTimeout(() => void poll(attempt + 1), pollDelay(attempt));
+        timer = setTimeout(() => void poll(attempt + 1), delay(latest, attempt));
       }
     }
 
@@ -42,7 +48,7 @@ export function usePoll<T>(load: () => Promise<T>, isDone: (data: T) => boolean)
       stopped = true;
       clearTimeout(timer);
     };
-  }, [load, isDone]);
+  }, [load, isDone, delay]);
 
   return state;
 }
