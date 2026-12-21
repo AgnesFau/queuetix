@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -72,6 +73,38 @@ func (s *Stock) Load(ctx context.Context, eventID string, available map[string]i
 	}
 	if err := lua.Load.Run(ctx, s.rdb, keys, args...).Err(); err != nil {
 		return fmt.Errorf("load stock: %w", err)
+	}
+	return nil
+}
+
+var ErrStockChanged = errors.New("stock changed while resyncing")
+
+type Resync struct {
+	CategoryID string
+	From       *int
+	To         int
+}
+
+func (s *Stock) Resync(ctx context.Context, eventID string, changes []Resync) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	keys := make([]string, len(changes))
+	args := make([]any, 0, 2*len(changes))
+	for i, c := range changes {
+		keys[i] = StockKey(eventID, c.CategoryID)
+		from := ""
+		if c.From != nil {
+			from = strconv.Itoa(*c.From)
+		}
+		args = append(args, from, c.To)
+	}
+	result, err := lua.Resync.Run(ctx, s.rdb, keys, args...).StringSlice()
+	if err != nil {
+		return fmt.Errorf("resync stock: %w", err)
+	}
+	if result[0] != "ok" {
+		return fmt.Errorf("%w: %v", ErrStockChanged, result[1:])
 	}
 	return nil
 }

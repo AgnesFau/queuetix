@@ -234,3 +234,31 @@ func scanUser(row pgx.Row) (User, error) {
 	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Role, &u.PasswordHash, &u.GoogleSub)
 	return u, err
 }
+
+func (r *Repo) EnsureUsers(ctx context.Context, emails []string, name string) (map[string]string, error) {
+	if _, err := r.pool.Exec(ctx,
+		`INSERT INTO users (email, name) SELECT unnest($1::text[]), $2 ON CONFLICT (email) DO NOTHING`,
+		emails, name); err != nil {
+		return nil, fmt.Errorf("insert users: %w", err)
+	}
+	rows, err := r.pool.Query(ctx, `SELECT email, id::text, role FROM users WHERE email = ANY($1)`, emails)
+	if err != nil {
+		return nil, fmt.Errorf("find users: %w", err)
+	}
+	defer rows.Close()
+	ids := make(map[string]string, len(emails))
+	for rows.Next() {
+		var email, id, role string
+		if err := rows.Scan(&email, &id, &role); err != nil {
+			return nil, fmt.Errorf("scan user: %w", err)
+		}
+		if role != RoleUser {
+			return nil, fmt.Errorf("%s already exists as %s", email, role)
+		}
+		ids[email] = id
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("find users: %w", err)
+	}
+	return ids, nil
+}
