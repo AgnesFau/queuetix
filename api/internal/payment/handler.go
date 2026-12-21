@@ -20,8 +20,8 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc) {
-	r.POST("/orders/:id/pay", requireUser, h.pay)
+func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc, limit ...gin.HandlerFunc) {
+	r.POST("/orders/:id/pay", append(append([]gin.HandlerFunc{requireUser}, limit...), h.pay)...)
 	r.POST("/payments/webhook", h.webhook)
 }
 
