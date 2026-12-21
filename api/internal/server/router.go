@@ -19,7 +19,7 @@ func NewRouter(log *slog.Logger, trustedProxies []string, checks ...HealthCheck)
 	}
 	r.HandleMethodNotAllowed = true
 
-	r.Use(middleware.RequestID(), middleware.AccessLog(log), middleware.Recovery(log))
+	r.Use(middleware.RequestID(), middleware.AccessLog(log), middleware.Recovery(log), middleware.SecurityHeaders())
 
 	r.NoRoute(func(c *gin.Context) {
 		apierr.Respond(c, apierr.New(http.StatusNotFound, apierr.CodeNotFound, "route not found"))

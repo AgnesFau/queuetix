@@ -43,8 +43,8 @@ func (s *Service) Status(ctx context.Context, eventID, userID string, now time.T
 	var rank *redis.IntCmd
 	_, err = s.rdb.TxPipelined(ctx, func(p redis.Pipeliner) error {
 		admitted = p.Get(ctx, admittedKey(e.ID, userID))
-		queueState = p.Get(ctx, stateKey(e.ID))
-		rank = p.ZRank(ctx, queueKey(e.ID), userID)
+		queueState = p.Get(ctx, StateKey(e.ID))
+		rank = p.ZRank(ctx, QueueKey(e.ID), userID)
 		return nil
 	})
 	if err != nil && !errors.Is(err, redis.Nil) {

@@ -1,0 +1,45 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: stock
+    folder: QueueTix
+    interval: 10s
+    rules:
+      - uid: queuetix-stock-drift
+        title: Stok Redis berbeda dengan Postgres
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Selisih stok {{ $labels.event }} / {{ $labels.category }}: {{ $values.B }}"
+          description: >-
+            Stok live di Redis tidak sama dengan kuota - terjual - pending di Postgres selama lebih dari 1 menit.
+            Cek log worker (stock drift), lalu jalankan make reconcile-fix EVENT={{ $labels.event }} saat penjualan sepi.
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: queuetix_stock_drift
+              instant: true
+              range: false
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              expression: abs($B) > 0

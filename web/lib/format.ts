@@ -11,7 +11,11 @@ const date = new Intl.DateTimeFormat("id-ID", {
 const time = new Intl.DateTimeFormat("id-ID", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 export function formatRupiah(amount: number): string {
-  return amount === 0 ? "Gratis" : rupiah.format(amount);
+  return amount === 0 ? "Gratis" : formatMoney(amount);
+}
+
+export function formatMoney(amount: number): string {
+  return rupiah.format(amount);
 }
 
 export function formatWait(seconds: number): string {
