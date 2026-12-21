@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -13,15 +14,20 @@ const (
 	EnvProduction  = "production"
 )
 
-const minSecretLen = 32
+const (
+	minSecretLen       = 32
+	defaultMetricsPort = 9091
+)
 
 type Config struct {
 	AppEnv             string
 	HTTPPort           int
+	MetricsPort        int
 	DatabaseURL        string
 	RedisURL           string
 	RedisPassword      string
 	TrustedProxies     []string
+	CORSOrigins        []string
 	JWTSecret          string
 	TicketSecret       string
 	GoogleClientID     string
@@ -43,10 +49,12 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	cfg := Config{
 		AppEnv:         r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
 		HTTPPort:       r.port("PORT", 8080),
+		MetricsPort:    r.port("METRICS_PORT", defaultMetricsPort),
 		DatabaseURL:    r.required("DATABASE_URL"),
 		RedisURL:       r.required("REDIS_URL"),
 		RedisPassword:  r.get("REDIS_PASSWORD"),
 		TrustedProxies: r.prefixes("TRUSTED_PROXIES"),
+		CORSOrigins:    r.origins("CORS_ALLOWED_ORIGINS"),
 		JWTSecret:      r.secret("JWT_SECRET"),
 		TicketSecret:   r.secret("TICKET_SECRET"),
 	}
@@ -71,6 +79,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 
 type Worker struct {
 	AppEnv        string
+	MetricsPort   int
 	DatabaseURL   string
 	RedisURL      string
 	RedisPassword string
@@ -90,6 +99,7 @@ func loadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	r := reader{lookup: lookup}
 	cfg := Worker{
 		AppEnv:        r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		MetricsPort:   r.port("METRICS_PORT", defaultMetricsPort),
 		DatabaseURL:   r.required("DATABASE_URL"),
 		RedisURL:      r.required("REDIS_URL"),
 		RedisPassword: r.get("REDIS_PASSWORD"),
@@ -224,6 +234,24 @@ func (r *reader) prefixes(key string) []string {
 		part = strings.TrimSpace(part)
 		if _, err := netip.ParsePrefix(part); err != nil {
 			r.fail("%s: %q is invalid (must be a comma-separated list of CIDRs)", key, part)
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+func (r *reader) origins(key string) []string {
+	v := r.get(key)
+	if v == "" {
+		return nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(v, ",") {
+		part = strings.TrimSpace(part)
+		u, err := url.Parse(part)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
+			r.fail("%s: %q is invalid (must be a comma-separated list of origins like https://example.com)", key, part)
 			continue
 		}
 		out = append(out, part)
