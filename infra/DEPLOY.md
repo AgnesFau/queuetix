@@ -8,6 +8,45 @@ Production runs on one VPS with Docker Compose, using `infra/docker-compose.prod
 - only Nginx is published. Grafana listens on `127.0.0.1:3001`, and Postgres, Redis and Prometheus have no published port.
 - container logs are capped at 5 × 10 MB per service
 
+## Go-live checklist
+
+Steps that need an account or a purchase, so they are done by hand:
+
+1. **VPS** (T8.1): Ubuntu 24.04 LTS, 2 vCPU / 4 GB is enough for the demo. Create it with your SSH key, then run the setup below.
+2. **Domain and DNS** (T8.2): an `A` record (and `AAAA` if the VPS has IPv6) for `DOMAIN` pointing to the VPS. Check with `dig +short DOMAIN` before asking for a certificate.
+3. **HTTPS** (T8.3): `sh infra/scripts/init-tls.sh` once DNS resolves.
+4. **Midtrans** (T8.7): in the sandbox dashboard, Settings → Configuration → Payment Notification URL = `https://DOMAIN/api/payments/webhook`. Put the sandbox server and client keys in `/opt/queuetix/.env`. Pay one order and check that it turns `PAID` (worker log, "Tiket Saya").
+5. **Google login** (T8.8): in Google Cloud Console → Credentials → the OAuth client, add `https://DOMAIN/api/auth/google/callback` to the authorized redirect URIs and `https://DOMAIN` to the JavaScript origins. Put the client ID and secret in `/opt/queuetix/.env`. The production Compose file sets `GOOGLE_REDIRECT_URL` to `PUBLIC_URL` + `/api/auth/google/callback`, so `PUBLIC_URL` must be exactly `https://DOMAIN`.
+6. **Deploys** (T8.6): add the GitHub secrets and `DEPLOY_ENABLED=true`, as described under "Automatic deploys".
+7. **Backups** (T8.9): run `pg-restore-check.sh` once after the first night.
+
+## Server setup
+
+On a fresh Ubuntu or Debian server, as root:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/AgnesFau/queuetix/main/infra/scripts/setup-vps.sh
+sh setup-vps.sh deploy "$(cat deploy_key.pub)"
+```
+
+It is safe to run again. It:
+
+- updates the system and installs Docker (from Docker's repository), git, ufw, fail2ban and unattended security upgrades
+- creates the `deploy` user with only that SSH key, in the `docker` group (Docker access is root-equivalent, so guard this key), and `/opt/queuetix`
+- turns off root login and password login over SSH, allowing only `deploy`
+- firewall: only 22, 80 and 443 are open. Docker publishes ports past ufw, so the Compose files only publish Nginx on all interfaces; Grafana binds `127.0.0.1`.
+- fail2ban bans an IP for an hour after 5 failed SSH logins
+
+Keep the root session open and check in a new terminal that `ssh deploy@<server>` works before logging out. Then, as `deploy`:
+
+```sh
+git clone https://github.com/AgnesFau/queuetix.git /opt/queuetix/app
+cp /opt/queuetix/app/infra/env.prod.example /opt/queuetix/.env
+chmod 600 /opt/queuetix/.env
+```
+
+From outside, `nmap -Pn <server>` should show only 22, 80 and 443.
+
 ## Images
 
 The `images` workflow builds five images on every pull request that touches `api/` or `web/` (build only, to catch a broken Dockerfile) and pushes them to GHCR on every push to `main`:
