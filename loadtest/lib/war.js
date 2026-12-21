@@ -150,9 +150,12 @@ export function status(user, eventId) {
   return { res, body: json(res) || {} };
 }
 
-export function waitForAdmission(user, eventId, deadline) {
+export function waitForAdmission(user, eventId, deadline, onState) {
   while (Date.now() < deadline) {
     const { res, body } = status(user, eventId);
+    if (onState && res.status === 200) {
+      onState(body.state);
+    }
     if (res.status === 200 && body.state === "admitted") {
       return body.admission_token;
     }
@@ -256,13 +259,13 @@ export function waitForStatus(user, orderId, want, tries) {
   return false;
 }
 
-export function buy(user, event, { quantity, payRatio, deadline, payDelay }) {
+export function buy(user, event, { quantity, payRatio, deadline, payDelay, onState }) {
   const started = Date.now();
   const category = event.categories[Math.floor(Math.random() * event.categories.length)];
   const items = [{ category_id: category.id, quantity }];
 
   while (Date.now() < deadline) {
-    const token = waitForAdmission(user, event.id, deadline);
+    const token = waitForAdmission(user, event.id, deadline, onState);
     if (token === null) {
       metrics.soldOut.add(1);
       return "sold_out";
