@@ -30,17 +30,17 @@ func TestLoad(t *testing.T) {
 		{
 			name: "defaults applied",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket},
 		},
 		{
 			name: "all set",
-			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": "secret"},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
+			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "METRICS_PORT": "9300", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": "secret"},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, MetricsPort: 9300, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
 		},
 		{
 			name: "whitespace trimmed",
 			env:  map[string]string{"APP_ENV": " production ", "PORT": " 9000 ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": " secret "},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
 		},
 		{
 			name:     "APP_ENV missing",
@@ -70,7 +70,22 @@ func TestLoad(t *testing.T) {
 		{
 			name: "trusted proxies parsed",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
+		},
+		{
+			name: "cors origins parsed",
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "CORS_ALLOWED_ORIGINS": "https://a.test, http://localhost:3000"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, CORSOrigins: []string{"https://a.test", "http://localhost:3000"}},
+		},
+		{
+			name:     "cors origin with a path",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "CORS_ALLOWED_ORIGINS": "https://a.test/app"},
+			wantErrs: []string{`CORS_ALLOWED_ORIGINS: "https://a.test/app" is invalid`},
+		},
+		{
+			name:     "cors wildcard refused",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "CORS_ALLOWED_ORIGINS": "*"},
+			wantErrs: []string{`CORS_ALLOWED_ORIGINS: "*" is invalid`},
 		},
 		{
 			name:     "trusted proxies invalid",
@@ -80,7 +95,7 @@ func TestLoad(t *testing.T) {
 		{
 			name: "google configured",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "GOOGLE_REDIRECT_URL": "http://localhost/cb"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, GoogleClientID: "id", GoogleClientSecret: "secret", GoogleRedirectURL: "http://localhost/cb"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, GoogleClientID: "id", GoogleClientSecret: "secret", GoogleRedirectURL: "http://localhost/cb"},
 		},
 		{
 			name:     "google half configured",
@@ -90,12 +105,27 @@ func TestLoad(t *testing.T) {
 		{
 			name: "midtrans configured",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "MIDTRANS_SERVER_KEY": "server", "MIDTRANS_CLIENT_KEY": "client", "MIDTRANS_SNAP_URL": "https://snap.test", "PUBLIC_URL": "https://shop.test"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
 		},
 		{
 			name:     "midtrans half configured",
 			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "MIDTRANS_SERVER_KEY": "server"},
 			wantErrs: []string{"MIDTRANS_CLIENT_KEY is required", "MIDTRANS_SNAP_URL is required", "PUBLIC_URL is required"},
+		},
+		{
+			name: "mock payments",
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "PAYMENT_PROVIDER": "mock", "MOCK_PAYMENT_KEY": testTicket, "PUBLIC_URL": "https://shop.test"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, PaymentProvider: PaymentMock, MockPaymentKey: testTicket, PublicURL: "https://shop.test"},
+		},
+		{
+			name:     "mock payments without a key",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "PAYMENT_PROVIDER": "mock", "MOCK_PAYMENT_KEY": "short"},
+			wantErrs: []string{"MOCK_PAYMENT_KEY is too short", "PUBLIC_URL is required"},
+		},
+		{
+			name:     "unknown payment provider",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "PAYMENT_PROVIDER": "paypal"},
+			wantErrs: []string{`PAYMENT_PROVIDER="paypal" is invalid`},
 		},
 		{
 			name:     "JWT_SECRET too short",
@@ -135,6 +165,32 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadMockPay(t *testing.T) {
+	got, err := loadMockPay(envFrom(map[string]string{"DATABASE_URL": testDB, "MOCK_PAYMENT_KEY": testTicket}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (MockPay{DatabaseURL: testDB, MockPaymentKey: testTicket, WebhookURL: "http://api:8080/payments/webhook"}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if _, err := loadMockPay(envFrom(map[string]string{"DATABASE_URL": testDB})); err == nil || !strings.Contains(err.Error(), "MOCK_PAYMENT_KEY is required") {
+		t.Fatalf("err = %v, want MOCK_PAYMENT_KEY is required", err)
+	}
+}
+
+func TestLoadSeedUsers(t *testing.T) {
+	got, err := loadSeedUsers(envFrom(map[string]string{"DATABASE_URL": testDB, "JWT_SECRET": testJWT}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (SeedUsers{DatabaseURL: testDB, JWTSecret: testJWT}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if _, err := loadSeedUsers(envFrom(map[string]string{"DATABASE_URL": testDB, "JWT_SECRET": "short"})); err == nil || !strings.Contains(err.Error(), "JWT_SECRET is too short") {
+		t.Fatalf("err = %v, want JWT_SECRET is too short", err)
+	}
+}
+
 func TestLoadSeedAdmin(t *testing.T) {
 	got, err := loadSeedAdmin(envFrom(map[string]string{"DATABASE_URL": testDB, "ADMIN_EMAIL": "a@x.test", "ADMIN_PASSWORD": "password1"}))
 	if err != nil {
@@ -156,7 +212,7 @@ func TestLoadWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Worker{
-		AppEnv: EnvProduction, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret",
+		AppEnv: EnvProduction, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret",
 		PublicURL: "https://shop.test", TicketSecret: testJWT, SMTPAddr: "mail:25", MailFrom: "a@x.test",
 	}
 	if got != want {

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -13,15 +14,25 @@ const (
 	EnvProduction  = "production"
 )
 
-const minSecretLen = 32
+const (
+	PaymentMidtrans = "midtrans"
+	PaymentMock     = "mock"
+)
+
+const (
+	minSecretLen       = 32
+	defaultMetricsPort = 9091
+)
 
 type Config struct {
 	AppEnv             string
 	HTTPPort           int
+	MetricsPort        int
 	DatabaseURL        string
 	RedisURL           string
 	RedisPassword      string
 	TrustedProxies     []string
+	CORSOrigins        []string
 	JWTSecret          string
 	TicketSecret       string
 	GoogleClientID     string
@@ -30,6 +41,8 @@ type Config struct {
 	MidtransServerKey  string
 	MidtransClientKey  string
 	MidtransSnapURL    string
+	PaymentProvider    string
+	MockPaymentKey     string
 	PublicURL          string
 }
 
@@ -43,10 +56,12 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	cfg := Config{
 		AppEnv:         r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
 		HTTPPort:       r.port("PORT", 8080),
+		MetricsPort:    r.port("METRICS_PORT", defaultMetricsPort),
 		DatabaseURL:    r.required("DATABASE_URL"),
 		RedisURL:       r.required("REDIS_URL"),
 		RedisPassword:  r.get("REDIS_PASSWORD"),
 		TrustedProxies: r.prefixes("TRUSTED_PROXIES"),
+		CORSOrigins:    r.origins("CORS_ALLOWED_ORIGINS"),
 		JWTSecret:      r.secret("JWT_SECRET"),
 		TicketSecret:   r.secret("TICKET_SECRET"),
 	}
@@ -62,6 +77,13 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		cfg.MidtransSnapURL = r.required("MIDTRANS_SNAP_URL")
 		cfg.PublicURL = r.required("PUBLIC_URL")
 	}
+	if r.get("PAYMENT_PROVIDER") != "" {
+		cfg.PaymentProvider = r.oneOf("PAYMENT_PROVIDER", PaymentMidtrans, PaymentMock)
+	}
+	if cfg.PaymentProvider == PaymentMock {
+		cfg.MockPaymentKey = r.secret("MOCK_PAYMENT_KEY")
+		cfg.PublicURL = r.required("PUBLIC_URL")
+	}
 
 	if len(r.errs) > 0 {
 		return Config{}, &Error{Problems: r.errs}
@@ -71,6 +93,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 
 type Worker struct {
 	AppEnv        string
+	MetricsPort   int
 	DatabaseURL   string
 	RedisURL      string
 	RedisPassword string
@@ -90,6 +113,7 @@ func loadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	r := reader{lookup: lookup}
 	cfg := Worker{
 		AppEnv:        r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		MetricsPort:   r.port("METRICS_PORT", defaultMetricsPort),
 		DatabaseURL:   r.required("DATABASE_URL"),
 		RedisURL:      r.required("REDIS_URL"),
 		RedisPassword: r.get("REDIS_PASSWORD"),
@@ -121,6 +145,53 @@ func LoadSeedEvents() (SeedEvents, error) {
 	}
 	if len(r.errs) > 0 {
 		return SeedEvents{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
+type MockPay struct {
+	DatabaseURL    string
+	MockPaymentKey string
+	WebhookURL     string
+}
+
+func LoadMockPay() (MockPay, error) {
+	return loadMockPay(os.LookupEnv)
+}
+
+func loadMockPay(lookup func(string) (string, bool)) (MockPay, error) {
+	r := reader{lookup: lookup}
+	cfg := MockPay{
+		DatabaseURL:    r.required("DATABASE_URL"),
+		MockPaymentKey: r.secret("MOCK_PAYMENT_KEY"),
+		WebhookURL:     r.get("WEBHOOK_URL"),
+	}
+	if cfg.WebhookURL == "" {
+		cfg.WebhookURL = "http://api:8080/payments/webhook"
+	}
+	if len(r.errs) > 0 {
+		return MockPay{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
+type SeedUsers struct {
+	DatabaseURL string
+	JWTSecret   string
+}
+
+func LoadSeedUsers() (SeedUsers, error) {
+	return loadSeedUsers(os.LookupEnv)
+}
+
+func loadSeedUsers(lookup func(string) (string, bool)) (SeedUsers, error) {
+	r := reader{lookup: lookup}
+	cfg := SeedUsers{
+		DatabaseURL: r.required("DATABASE_URL"),
+		JWTSecret:   r.secret("JWT_SECRET"),
+	}
+	if len(r.errs) > 0 {
+		return SeedUsers{}, &Error{Problems: r.errs}
 	}
 	return cfg, nil
 }
@@ -224,6 +295,24 @@ func (r *reader) prefixes(key string) []string {
 		part = strings.TrimSpace(part)
 		if _, err := netip.ParsePrefix(part); err != nil {
 			r.fail("%s: %q is invalid (must be a comma-separated list of CIDRs)", key, part)
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+func (r *reader) origins(key string) []string {
+	v := r.get(key)
+	if v == "" {
+		return nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(v, ",") {
+		part = strings.TrimSpace(part)
+		u, err := url.Parse(part)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
+			r.fail("%s: %q is invalid (must be a comma-separated list of origins like https://example.com)", key, part)
 			continue
 		}
 		out = append(out, part)

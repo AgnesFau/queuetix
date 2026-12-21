@@ -18,9 +18,10 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
-func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc) {
-	r.POST("/queue/:event/join", requireUser, h.join)
-	r.GET("/queue/:event/status", requireUser, h.status)
+func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc, limit ...gin.HandlerFunc) {
+	before := append([]gin.HandlerFunc{requireUser}, limit...)
+	r.POST("/queue/:event/join", append(before, h.join)...)
+	r.GET("/queue/:event/status", append(before, h.status)...)
 }
 
 func (h *Handler) join(c *gin.Context) {
