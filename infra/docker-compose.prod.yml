@@ -245,6 +245,29 @@ services:
       prometheus:
         condition: service_healthy
 
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-queuetix}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-queuetix}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 3 * * *}
+      TZ: Asia/Jakarta
+    entrypoint:
+      - /bin/sh
+      - -c
+      - echo "$$BACKUP_SCHEDULE sh /scripts/pg-backup.sh >> /proc/1/fd/1 2>&1" | crontab - && exec crond -f -l 8
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_DIR:-/opt/queuetix/backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   migrate:
     image: migrate/migrate:v4.19.0
     profiles: ["tools"]

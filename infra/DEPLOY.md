@@ -79,3 +79,28 @@ Setup, once:
   - `DEPLOY_SSH_KEY`: the private key (ed25519, used only for this)
   - `DEPLOY_KNOWN_HOSTS`: output of `ssh-keyscan -t ed25519 <host>`, checked against the server's real key. The workflow refuses unknown host keys.
 - repository variable `DEPLOY_ENABLED=true`. Until it is set, the workflow is skipped, so forks and the time before the VPS exists stay green.
+
+## Backups
+
+The `backup` container runs `pg_dump` every night at 03:00 WIB (`BACKUP_SCHEDULE`, cron syntax, in `Asia/Jakarta`). It writes `queuetix-<UTC time>.dump` (custom format) into `BACKUP_DIR` on the host (default `/opt/queuetix/backups`) and keeps `BACKUP_KEEP_DAYS` days (default 14). A dump is only kept if `pg_restore --list` can read it.
+
+The dumps live on the same disk as the database. Copy `BACKUP_DIR` somewhere else (object storage, another machine) if the data matters more than a demo.
+
+```sh
+$P exec backup sh /scripts/pg-backup.sh          # back up now
+$P exec backup sh /scripts/pg-restore-check.sh   # test the newest dump
+```
+
+`pg-restore-check.sh` restores a dump (the newest, or the file given) into a scratch database `restore_check`, prints row counts next to the live database and drops it again. Run it after setting up the server and now and then after that: a backup that was never restored is not a backup.
+
+Restoring for real (this replaces the live data):
+
+```sh
+$P stop api worker
+$P exec backup dropdb queuetix
+$P exec backup createdb queuetix
+$P exec backup pg_restore --no-owner --exit-on-error -d queuetix /backups/<file>.dump
+$P start api worker
+```
+
+Redis is not in the backup. After a restore, run `$P run --rm ops reconcile-fix <event>` for every published event so the live stock matches Postgres again.
