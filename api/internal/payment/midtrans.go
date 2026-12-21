@@ -139,12 +139,21 @@ func (n midtransNotification) outcome() Outcome {
 }
 
 func (m *Midtrans) ParseNotification(body []byte) (Notification, error) {
+	return parseSignedNotification(body, m.cfg.ServerKey)
+}
+
+func notificationSignature(orderID, statusCode, grossAmount, key string) string {
+	sum := sha512.Sum512([]byte(orderID + statusCode + grossAmount + key))
+	return hex.EncodeToString(sum[:])
+}
+
+func parseSignedNotification(body []byte, key string) (Notification, error) {
 	var in midtransNotification
 	if err := json.Unmarshal(body, &in); err != nil {
 		return Notification{}, fmt.Errorf("%w: %w", ErrInvalidNotification, err)
 	}
-	sum := sha512.Sum512([]byte(in.OrderID + in.StatusCode + in.GrossAmount + m.cfg.ServerKey))
-	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(in.SignatureKey)) != 1 {
+	want := notificationSignature(in.OrderID, in.StatusCode, in.GrossAmount, key)
+	if subtle.ConstantTimeCompare([]byte(want), []byte(in.SignatureKey)) != 1 {
 		return Notification{}, ErrInvalidSignature
 	}
 	amount, err := parseRupiah(in.GrossAmount)
