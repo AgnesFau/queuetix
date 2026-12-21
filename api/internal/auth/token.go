@@ -37,12 +37,16 @@ func NewTokenIssuer(secret string) *TokenIssuer {
 }
 
 func (i *TokenIssuer) Issue(userID, role string) (string, error) {
+	return i.IssueFor(userID, role, AccessTokenTTL)
+}
+
+func (i *TokenIssuer) IssueFor(userID, role string, ttl time.Duration) (string, error) {
 	now := i.now()
 	payload, err := json.Marshal(Claims{
 		UserID:    userID,
 		Role:      role,
 		IssuedAt:  now.Unix(),
-		ExpiresAt: now.Add(AccessTokenTTL).Unix(),
+		ExpiresAt: now.Add(ttl).Unix(),
 	})
 	if err != nil {
 		return "", fmt.Errorf("encode claims: %w", err)
