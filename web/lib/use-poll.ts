@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 
 import { ApiError } from "@/lib/api";
-import { pollDelay } from "@/lib/polling";
+import { isFinalStatus, pollDelay } from "@/lib/polling";
 
 function isFinal(error: unknown): boolean {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+  return error instanceof ApiError && isFinalStatus(error.status);
 }
 
 type Delay<T> = (latest: T | null, attempt: number) => number;

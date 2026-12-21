@@ -4,12 +4,20 @@ import Link from "next/link";
 
 import { Button } from "@/components/button";
 import { FormError } from "@/components/form-error";
-import { listAdminEvents, statusLabel } from "@/lib/admin-events";
+import { type AdminEvent, listAdminEvents, statusLabel } from "@/lib/admin-events";
 import { formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/messages";
 import { useLoad } from "@/lib/use-load";
 
 import { PublishButton } from "./publish-button";
+
+function SoldCount({ event }: { event: AdminEvent }) {
+  return (
+    <>
+      {event.categories.reduce((sum, c) => sum + c.sold, 0)} / {event.categories.reduce((sum, c) => sum + c.quota, 0)}
+    </>
+  );
+}
 
 export function EventTable() {
   const { data: events, error, reload } = useLoad(listAdminEvents);
@@ -52,7 +60,13 @@ export function EventTable() {
               </td>
               <td className="py-3 pr-4">{formatDateTime(event.sale_opens_at)}</td>
               <td className="py-3 pr-4 tabular-nums">
-                {event.categories.reduce((sum, c) => sum + c.sold, 0)} / {event.categories.reduce((sum, c) => sum + c.quota, 0)}
+                {event.status === "PUBLISHED" ? (
+                  <Link href={`/admin/events/${event.id}/stats`} className="underline underline-offset-4">
+                    <SoldCount event={event} />
+                  </Link>
+                ) : (
+                  <SoldCount event={event} />
+                )}
               </td>
               <td className="py-3 pr-4">{statusLabel[event.status]}</td>
               <td className="py-3">
