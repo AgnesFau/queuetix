@@ -103,3 +103,41 @@ func (r *Repo) eventOfTicket(ctx context.Context, userID, ticketID string) (stri
 	}
 	return eventID, nil
 }
+
+type Admission struct {
+	TicketID     string
+	Code         string
+	CategoryName string
+	EventName    string
+	HolderName   string
+}
+
+var errAlreadyUsed = errors.New("ticket already used")
+
+func (r *Repo) markUsed(ctx context.Context, ticketID, eventID string) (Admission, error) {
+	var a Admission
+	err := r.pool.QueryRow(ctx,
+		`UPDATE tickets t SET status = 'USED'
+		FROM ticket_categories c, events e, users u
+		WHERE t.id = $1 AND t.status = 'VALID'
+		  AND c.id = t.category_id AND c.event_id = $2 AND e.id = c.event_id AND u.id = t.user_id
+		RETURNING t.id::text, t.code, c.name, e.name, u.name`, ticketID, eventID).
+		Scan(&a.TicketID, &a.Code, &a.CategoryName, &a.EventName, &a.HolderName)
+	if err == nil {
+		return a, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return Admission{}, fmt.Errorf("mark ticket used: %w", err)
+	}
+	var status string
+	err = r.pool.QueryRow(ctx,
+		`SELECT t.status FROM tickets t JOIN ticket_categories c ON c.id = t.category_id
+		WHERE t.id = $1 AND c.event_id = $2`, ticketID, eventID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Admission{}, errNotFound
+	}
+	if err != nil {
+		return Admission{}, fmt.Errorf("select ticket status: %w", err)
+	}
+	return Admission{}, errAlreadyUsed
+}

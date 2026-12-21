@@ -13,6 +13,10 @@ FROM base AS seed
 COPY --from=build /out/seed /usr/local/bin/seed
 ENTRYPOINT ["seed"]
 
+FROM base AS ops
+COPY --from=build /out/ops /usr/local/bin/ops
+ENTRYPOINT ["ops"]
+
 FROM base AS worker
 COPY --from=build /out/worker /usr/local/bin/worker
 ENTRYPOINT ["worker"]
