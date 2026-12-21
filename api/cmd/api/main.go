@@ -22,9 +22,13 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/idempotency"
 	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
+	"github.com/AgnesFau/queuetix/api/internal/platform/metrics"
+	"github.com/AgnesFau/queuetix/api/internal/platform/middleware"
+	"github.com/AgnesFau/queuetix/api/internal/platform/ratelimit"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/queue"
 	"github.com/AgnesFau/queuetix/api/internal/server"
+	"github.com/AgnesFau/queuetix/api/internal/stats"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
@@ -68,6 +72,9 @@ func main() {
 		log.Error("router setup failed", "err", err)
 		os.Exit(1)
 	}
+	reg := metrics.NewRegistry(log)
+	router.Use(middleware.Metrics(reg))
+
 	tokens := auth.NewTokenIssuer(cfg.JWTSecret)
 	authService, err := auth.NewService(auth.NewRepo(pool), tokens)
 	if err != nil {
@@ -89,14 +96,23 @@ func main() {
 	eventService := event.NewService(event.NewRepo(pool), stock)
 	events := event.NewHandler(eventService)
 	events.PublicRoutes(router)
-	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
-
-	queue.NewHandler(queue.NewService(eventService, rdb)).Routes(router, requireUser)
+	admin := router.Group("/admin", requireUser, auth.RequireAdmin())
+	events.AdminRoutes(admin)
+	stats.NewHandler(stats.NewService(stats.NewRepo(pool), rdb)).AdminRoutes(admin)
 
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
+	limit := ratelimit.New(rdb, ratelimit.Rules{
+		ratelimit.RouteKey(http.MethodPost, "/queue/:event/join"):  {Limit: 3, Window: 10 * time.Second},
+		ratelimit.RouteKey(http.MethodGet, "/queue/:event/status"): {Limit: 6, Window: 10 * time.Second},
+		ratelimit.RouteKey(http.MethodPost, "/orders"):             {Limit: 5, Window: 10 * time.Second},
+		ratelimit.RouteKey(http.MethodPost, "/orders/:id/pay"):     {Limit: 5, Window: 10 * time.Second},
+	}, currentUser).Middleware()
+
+	queue.NewHandler(queue.NewService(eventService, rdb)).Routes(router, requireUser, limit)
+
 	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))
 	booking.NewHandler(orders).
-		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), queue.NewAdmissions(rdb).Require(), events.RequireOpenSale())
+		Routes(router, requireUser, limit, idempotency.Middleware(rdb, currentUser), queue.NewAdmissions(rdb).Require(), events.RequireOpenSale())
 
 	var provider payment.PaymentProvider
 	if cfg.MidtransServerKey == "" {
@@ -108,7 +124,7 @@ func main() {
 			SnapURL:   cfg.MidtransSnapURL,
 		})
 	}
-	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser)
+	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser, limit)
 	ticket.NewHandler(ticket.NewService(ticket.NewRepo(pool), ticket.NewSigner(cfg.TicketSecret))).Routes(router, requireUser)
 
 	srv := &http.Server{
@@ -117,6 +133,14 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 	}
+
+	metricsSrv := metrics.NewServer(cfg.MetricsPort, reg)
+	go func() {
+		if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("metrics listen failed", "err", err)
+			os.Exit(1)
+		}
+	}()
 
 	go func() {
 		log.Info("api listening", "addr", addr, "env", cfg.AppEnv)
@@ -134,6 +158,9 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Error("shutdown failed", "err", err)
+	}
+	if err := metricsSrv.Shutdown(shutdownCtx); err != nil {
+		log.Error("metrics shutdown failed", "err", err)
 	}
 	log.Info("api stopped")
 }
