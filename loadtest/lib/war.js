@@ -218,6 +218,24 @@ export function myOrders(user, eventId) {
   return body.orders.filter((o) => o.event && o.event.id === eventId);
 }
 
+export function myTickets(user) {
+  const res = record(http.get(`${API}/me/tickets`, params(user.token, "my_tickets")));
+  const body = json(res) || {};
+  if (res.status !== 200 || !Array.isArray(body.tickets)) {
+    return null;
+  }
+  return body.tickets;
+}
+
+export function webhookRequest(body) {
+  return {
+    method: "POST",
+    url: `${API}/payments/webhook`,
+    body,
+    params: { headers: { "Content-Type": "application/json" }, tags: { name: "webhook" } },
+  };
+}
+
 export function orderRequest(user, eventId, items, admissionToken, key) {
   return {
     method: "POST",
