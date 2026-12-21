@@ -67,6 +67,7 @@ services:
       APP_ENV: ${APP_ENV:-development}
       PORT: "8080"
       TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       DATABASE_URL: postgres://postgres:5432/?sslmode=disable
       PGUSER: ${POSTGRES_USER:-queuetix}
       PGPASSWORD: ${POSTGRES_PASSWORD}

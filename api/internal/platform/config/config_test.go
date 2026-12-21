@@ -73,6 +73,21 @@ func TestLoad(t *testing.T) {
 			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
 		},
 		{
+			name: "cors origins parsed",
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "CORS_ALLOWED_ORIGINS": "https://a.test, http://localhost:3000"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, CORSOrigins: []string{"https://a.test", "http://localhost:3000"}},
+		},
+		{
+			name:     "cors origin with a path",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "CORS_ALLOWED_ORIGINS": "https://a.test/app"},
+			wantErrs: []string{`CORS_ALLOWED_ORIGINS: "https://a.test/app" is invalid`},
+		},
+		{
+			name:     "cors wildcard refused",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "CORS_ALLOWED_ORIGINS": "*"},
+			wantErrs: []string{`CORS_ALLOWED_ORIGINS: "*" is invalid`},
+		},
+		{
 			name:     "trusted proxies invalid",
 			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "TRUSTED_PROXIES": "10.0.0.0/8,nginx"},
 			wantErrs: []string{`TRUSTED_PROXIES: "nginx" is invalid`},

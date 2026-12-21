@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ type Config struct {
 	RedisURL           string
 	RedisPassword      string
 	TrustedProxies     []string
+	CORSOrigins        []string
 	JWTSecret          string
 	TicketSecret       string
 	GoogleClientID     string
@@ -52,6 +54,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		RedisURL:       r.required("REDIS_URL"),
 		RedisPassword:  r.get("REDIS_PASSWORD"),
 		TrustedProxies: r.prefixes("TRUSTED_PROXIES"),
+		CORSOrigins:    r.origins("CORS_ALLOWED_ORIGINS"),
 		JWTSecret:      r.secret("JWT_SECRET"),
 		TicketSecret:   r.secret("TICKET_SECRET"),
 	}
@@ -231,6 +234,24 @@ func (r *reader) prefixes(key string) []string {
 		part = strings.TrimSpace(part)
 		if _, err := netip.ParsePrefix(part); err != nil {
 			r.fail("%s: %q is invalid (must be a comma-separated list of CIDRs)", key, part)
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+func (r *reader) origins(key string) []string {
+	v := r.get(key)
+	if v == "" {
+		return nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(v, ",") {
+		part = strings.TrimSpace(part)
+		u, err := url.Parse(part)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
+			r.fail("%s: %q is invalid (must be a comma-separated list of origins like https://example.com)", key, part)
 			continue
 		}
 		out = append(out, part)

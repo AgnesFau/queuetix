@@ -73,7 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 	reg := metrics.NewRegistry(log)
-	router.Use(middleware.Metrics(reg))
+	router.Use(middleware.Metrics(reg), middleware.CORS(cfg.CORSOrigins))
 
 	tokens := auth.NewTokenIssuer(cfg.JWTSecret)
 	authService, err := auth.NewService(auth.NewRepo(pool), tokens)
