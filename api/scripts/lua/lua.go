@@ -25,6 +25,8 @@ var (
 	join string
 	//go:embed admit.lua
 	admit string
+	//go:embed resync.lua
+	resync string
 )
 
 var (
@@ -37,4 +39,5 @@ var (
 	Claim   = redis.NewScript(claim)
 	Join    = redis.NewScript(join)
 	Admit   = redis.NewScript(admit)
+	Resync  = redis.NewScript(resync)
 )
