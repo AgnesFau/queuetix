@@ -41,6 +41,11 @@ export function EventEditor() {
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight break-words">{event.name}</h1>
         <p className="text-zinc-600 dark:text-zinc-400">Status: {statusLabel[event.status]}</p>
+        {event.status === "PUBLISHED" && (
+          <Link href={`/admin/events/${event.id}/stats`} className="self-start underline underline-offset-4">
+            Lihat statistik penjualan
+          </Link>
+        )}
       </div>
       <EventForm
         key={`${event.id}-${event.status}`}

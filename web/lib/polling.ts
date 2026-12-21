@@ -8,3 +8,7 @@ export function queueDelay(retryAfter: number | null | undefined, attempt: numbe
   const base = retryAfter ? retryAfter * 1000 : pollDelay(attempt);
   return base + Math.round((random * 2 - 1) * jitterMs);
 }
+
+export function isFinalStatus(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 429;
+}

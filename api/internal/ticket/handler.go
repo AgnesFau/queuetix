@@ -2,12 +2,14 @@ package ticket
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/AgnesFau/queuetix/api/internal/auth"
 	"github.com/AgnesFau/queuetix/api/internal/platform/apierr"
+	"github.com/AgnesFau/queuetix/api/internal/platform/request"
 )
 
 type Handler struct {
@@ -21,6 +23,40 @@ func NewHandler(svc *Service) *Handler {
 func (h *Handler) Routes(r gin.IRouter, requireUser gin.HandlerFunc) {
 	r.GET("/me/tickets", requireUser, h.list)
 	r.GET("/tickets/:id/qr", requireUser, h.qr)
+}
+
+func (h *Handler) StaffRoutes(r gin.IRouter) {
+	r.POST("/tickets/validate", h.validate)
+}
+
+type validateRequest struct {
+	Token string `json:"token"`
+}
+
+type admissionResponse struct {
+	TicketID     string `json:"ticket_id"`
+	Code         string `json:"code"`
+	Status       string `json:"status"`
+	CategoryName string `json:"category_name"`
+	EventName    string `json:"event_name"`
+	HolderName   string `json:"holder_name"`
+}
+
+func (h *Handler) validate(c *gin.Context) {
+	var in validateRequest
+	if !request.BindJSON(c, &in) {
+		return
+	}
+	a, err := h.svc.Validate(c.Request.Context(), strings.TrimSpace(in.Token))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, admissionResponse{
+		TicketID: a.TicketID, Code: a.Code, Status: "USED",
+		CategoryName: a.CategoryName, EventName: a.EventName, HolderName: a.HolderName,
+	})
 }
 
 type ticketResponse struct {

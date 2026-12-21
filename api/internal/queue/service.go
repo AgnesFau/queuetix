@@ -39,11 +39,11 @@ func NewService(events Events, rdb *redis.Client) *Service {
 	return &Service{events: newScheduleCache(events), rdb: rdb}
 }
 
-func queueKey(eventID string) string {
+func QueueKey(eventID string) string {
 	return "queue:" + eventID
 }
 
-func stateKey(eventID string) string {
+func StateKey(eventID string) string {
 	return "queue_state:" + eventID
 }
 
@@ -58,7 +58,7 @@ func (s *Service) Join(ctx context.Context, eventID, userID string, now time.Tim
 	if e.SaleClosed(now) {
 		return event.ErrSaleClosed
 	}
-	keys := []string{queueKey(e.ID), admittedKey(e.ID, userID), stateKey(e.ID)}
+	keys := []string{QueueKey(e.ID), admittedKey(e.ID, userID), StateKey(e.ID)}
 	result, err := lua.Join.Run(ctx, s.rdb, keys, score(now, e.SaleOpensAt, rand.Float64()), userID).Text()
 	if err != nil {
 		return fmt.Errorf("join queue: %w", err)
