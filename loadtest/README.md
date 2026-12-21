@@ -20,10 +20,25 @@ export K6_NETWORK=queuetix_default BASE_URL=http://nginx
 
 k6 needs roughly 1–3 MB per VU: 10,000 VUs want a generator with 16 GB or more.
 
+## Before a war scenario
+
+The war scenarios buy tickets as real users and pay through the mock provider, so the stack under test needs:
+
+1. `PAYMENT_PROVIDER=mock` and `MOCK_PAYMENT_KEY=<32+ characters>` for the API (restart it), and the same `MOCK_PAYMENT_KEY` for k6
+2. test users: `make seed-users N=10000` writes `loadtest/users.csv` (tokens valid 2 h; `TTL=4h` for longer runs). Against a remote server, run it there and copy the file to the generator.
+3. an admin account for k6 (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, see `make seed-admin`): `setup()` creates a fresh event for each run, so runs never share stock
+4. the worker running (it admits the queue and expires holds)
+
+```sh
+export ADMIN_EMAIL=... ADMIN_PASSWORD=... MOCK_PAYMENT_KEY=...
+sh loadtest/run.sh war
+```
+
 ## Scenarios
 
 | Scenario | What it does | Main knobs |
 |---|---|---|
+| `war` | The main war (T9.4). `setup()` creates an event with `TICKETS` tickets opening in `OPEN_IN` s. Each VU is one user: arrives within `ARRIVAL` s (pre-queue), views the event, joins, polls the queue status at the pace the server asks (`retry_after`, at least 2 s, with jitter), orders `QUANTITY` tickets with its admission token, pays, waits 1–10 s, then the signed mock webhook settles the order. Users that hit "sold out" while holds are still pending keep waiting, like the web does. `teardown()` reads the admin stats and fails the run on overselling. | `VUS` (10000), `TICKETS` (1000), `QUANTITY` (1), `OPEN_IN` (120), `ARRIVAL` (90), `ADMISSION_RATE` (200/s), `PAY_RATIO` (1), `WAIT_LIMIT` (1200 s), `USER_OFFSET` |
 | `event-page` | Spike of anonymous refreshes of one event before the war: `GET /api/events/{slug}` (cached by Nginx) and, for `PAGE_RATIO` of them, the HTML page | `RATE` (req/s, default 1000), `HOLD` (default `1m`), `EVENT_SLUG` (default: first published event), `PAGE_RATIO` (default 0.2) |
 
-Thresholds make k6 exit non-zero when a target is missed: for `event-page`, p95 < 200 ms and < 1 % errors on the API, < 1 % errors on the page, > 95 % cache hits.
+Thresholds make k6 exit non-zero when a target is missed. For `war`: p95 `queue_status` < 200 ms, p95 `order_create` < 500 ms, < 1 % 5xx, no 429 from the per-user limits, > 99 % checks. Custom counters (`war_joined`, `war_admitted`, `war_orders`, `war_paid`, `war_sold_out`, `war_gave_up`) and trends (`war_time_to_admission`, `war_time_to_order`, from the moment the sale opens) are in the summary. For `event-page`, p95 < 200 ms and < 1 % errors on the API, < 1 % errors on the page, > 95 % cache hits.

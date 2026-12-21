@@ -21,6 +21,6 @@ exec docker run --rm -i --network "${K6_NETWORK:-bridge}" \
   -v "$dir:/loadtest" \
   -e BASE_URL -e EVENT_SLUG -e RATE -e HOLD -e PAGE_RATIO \
   -e VUS -e TICKETS -e QUANTITY -e OPEN_IN -e ARRIVAL -e ADMISSION_RATE -e PAY_RATIO \
-  -e USERS_CSV -e USER_OFFSET -e ADMIN_EMAIL -e ADMIN_PASSWORD -e MOCK_PAYMENT_KEY \
+  -e WAIT_LIMIT -e USERS_CSV -e USER_OFFSET -e ADMIN_EMAIL -e ADMIN_PASSWORD -e MOCK_PAYMENT_KEY \
   -e K6_WEB_DASHBOARD -e K6_WEB_DASHBOARD_EXPORT \
   "${K6_IMAGE:-grafana/k6:1.3.0}" run "$@" "/loadtest/scenarios/$scenario.js"
