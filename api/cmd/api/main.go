@@ -22,6 +22,8 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/idempotency"
 	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
+	"github.com/AgnesFau/queuetix/api/internal/platform/metrics"
+	"github.com/AgnesFau/queuetix/api/internal/platform/middleware"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/queue"
 	"github.com/AgnesFau/queuetix/api/internal/server"
@@ -68,6 +70,9 @@ func main() {
 		log.Error("router setup failed", "err", err)
 		os.Exit(1)
 	}
+	reg := metrics.NewRegistry(log)
+	router.Use(middleware.Metrics(reg))
+
 	tokens := auth.NewTokenIssuer(cfg.JWTSecret)
 	authService, err := auth.NewService(auth.NewRepo(pool), tokens)
 	if err != nil {
@@ -118,6 +123,14 @@ func main() {
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelError),
 	}
 
+	metricsSrv := metrics.NewServer(cfg.MetricsPort, reg)
+	go func() {
+		if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Error("metrics listen failed", "err", err)
+			os.Exit(1)
+		}
+	}()
+
 	go func() {
 		log.Info("api listening", "addr", addr, "env", cfg.AppEnv)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -134,6 +147,9 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Error("shutdown failed", "err", err)
+	}
+	if err := metricsSrv.Shutdown(shutdownCtx); err != nil {
+		log.Error("metrics shutdown failed", "err", err)
 	}
 	log.Info("api stopped")
 }
