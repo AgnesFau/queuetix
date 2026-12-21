@@ -178,6 +178,19 @@ func TestLoadMockPay(t *testing.T) {
 	}
 }
 
+func TestLoadSeedUsers(t *testing.T) {
+	got, err := loadSeedUsers(envFrom(map[string]string{"DATABASE_URL": testDB, "JWT_SECRET": testJWT}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (SeedUsers{DatabaseURL: testDB, JWTSecret: testJWT}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if _, err := loadSeedUsers(envFrom(map[string]string{"DATABASE_URL": testDB, "JWT_SECRET": "short"})); err == nil || !strings.Contains(err.Error(), "JWT_SECRET is too short") {
+		t.Fatalf("err = %v, want JWT_SECRET is too short", err)
+	}
+}
+
 func TestLoadSeedAdmin(t *testing.T) {
 	got, err := loadSeedAdmin(envFrom(map[string]string{"DATABASE_URL": testDB, "ADMIN_EMAIL": "a@x.test", "ADMIN_PASSWORD": "password1"}))
 	if err != nil {

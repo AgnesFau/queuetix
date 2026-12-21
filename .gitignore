@@ -52,3 +52,5 @@ desktop.ini
 !.vscode/extensions.json
 *.swp
 *~
+
+/loadtest/users.csv

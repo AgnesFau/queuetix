@@ -11,7 +11,7 @@ ifneq ($(OS),Windows_NT)
 MIGRATE_NEW_USER := --user $(shell id -u):$(shell id -g)
 endif
 
-.PHONY: up down migrate-up migrate-down migrate-new seed-admin seed-events reconcile-fix mock-pay test test-api test-web lint lint-api lint-web
+.PHONY: up down migrate-up migrate-down migrate-new seed-admin seed-events seed-users reconcile-fix mock-pay test test-api test-web lint lint-api lint-web
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -34,6 +34,11 @@ seed-admin:
 
 seed-events:
 	$(COMPOSE) run --rm --build seed events
+
+seed-users:
+	@mkdir -p loadtest
+	$(COMPOSE) build seed
+	$(COMPOSE) run --rm -T seed users $(or $(N),10000) $(TTL) > loadtest/users.csv
 
 reconcile-fix:
 	$(if $(strip $(EVENT)),,$(error usage: make reconcile-fix EVENT=<event slug or id>))

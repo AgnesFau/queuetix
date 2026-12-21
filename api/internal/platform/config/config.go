@@ -175,6 +175,27 @@ func loadMockPay(lookup func(string) (string, bool)) (MockPay, error) {
 	return cfg, nil
 }
 
+type SeedUsers struct {
+	DatabaseURL string
+	JWTSecret   string
+}
+
+func LoadSeedUsers() (SeedUsers, error) {
+	return loadSeedUsers(os.LookupEnv)
+}
+
+func loadSeedUsers(lookup func(string) (string, bool)) (SeedUsers, error) {
+	r := reader{lookup: lookup}
+	cfg := SeedUsers{
+		DatabaseURL: r.required("DATABASE_URL"),
+		JWTSecret:   r.secret("JWT_SECRET"),
+	}
+	if len(r.errs) > 0 {
+		return SeedUsers{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
 type SeedAdmin struct {
 	DatabaseURL string
 	Email       string

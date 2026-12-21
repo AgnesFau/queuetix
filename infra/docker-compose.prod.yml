@@ -297,6 +297,7 @@ services:
     profiles: ["tools"]
     environment:
       <<: *data-env
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-}
