@@ -32,3 +32,19 @@ $P run --rm seed admin
 ```
 
 `seed events` adds the demo concerts.
+
+## HTTPS
+
+Nginx serves HTTPS with a Let's Encrypt certificate for `DOMAIN`. Port 80 only answers the ACME challenge and `/nginx-health`, and redirects the rest to HTTPS. HTTPS responses carry `Strict-Transport-Security` (one year); plain HTTP in development does not.
+
+First time only, after DNS points to the server and ports 80/443 are open:
+
+```sh
+sh infra/scripts/init-tls.sh
+```
+
+It starts Nginx with a temporary self-signed certificate, asks Let's Encrypt for the real one through the webroot challenge, then reloads Nginx. If Let's Encrypt refuses, Nginx keeps the temporary certificate and the script says why. Use `STAGING=1 sh infra/scripts/init-tls.sh` to try the flow against the staging CA first (it has much higher rate limits).
+
+Renewal is automatic: the `certbot` container runs `certbot renew` every 12 hours (it only renews within 30 days of expiry), and Nginx reloads its certificate every 6 hours.
+
+The Nginx config is split so development and production share the routing: `nginx/queuetix/http.conf` (upstreams, cache, rate limits), `nginx/queuetix/server.conf` (locations), `nginx/default.conf` (development, HTTP) and `nginx/templates/default.conf.template` (production, HTTPS, filled with `DOMAIN` when Nginx starts).
