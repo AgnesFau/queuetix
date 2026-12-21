@@ -30,6 +30,7 @@ const messages: Record<string, string> = {
   event_has_no_categories: "Tambahkan minimal satu kategori tiket sebelum menerbitkan.",
   event_published: "Bagian ini tidak bisa diubah setelah event terbit.",
   unauthorized: "Sesi kamu sudah berakhir. Silakan masuk lagi.",
+  rate_limited: "Terlalu banyak permintaan. Tunggu beberapa detik lalu coba lagi.",
   unavailable: "Layanan sedang tidak tersedia. Coba lagi sebentar lagi.",
   network_error: "Tidak bisa terhubung ke server. Periksa koneksi kamu.",
 };

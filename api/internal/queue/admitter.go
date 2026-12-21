@@ -55,7 +55,7 @@ func (a *Admitter) Admit(ctx context.Context, now time.Time) error {
 }
 
 func (a *Admitter) admitEvent(ctx context.Context, e event.Event, now time.Time) error {
-	waiting, err := a.rdb.ZCard(ctx, queueKey(e.ID)).Result()
+	waiting, err := a.rdb.ZCard(ctx, QueueKey(e.ID)).Result()
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (a *Admitter) admitEvent(ctx context.Context, e event.Event, now time.Time)
 	for range min(waiting, most) {
 		args = append(args, rand.Text())
 	}
-	keys := []string{queueKey(e.ID), clockKey(e.ID), stateKey(e.ID), booking.ActiveHoldsKey(e.ID)}
+	keys := []string{QueueKey(e.ID), clockKey(e.ID), StateKey(e.ID), booking.ActiveHoldsKey(e.ID)}
 	for _, c := range e.Categories {
 		keys = append(keys, booking.StockKey(e.ID, c.ID))
 	}
