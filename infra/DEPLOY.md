@@ -56,3 +56,26 @@ It starts Nginx with a temporary self-signed certificate, asks Let's Encrypt for
 Renewal is automatic: the `certbot` container runs `certbot renew` every 12 hours (it only renews within 30 days of expiry), and Nginx reloads its certificate every 6 hours.
 
 The Nginx config is split so development and production share the routing: `nginx/queuetix/http.conf` (upstreams, cache, rate limits), `nginx/queuetix/server.conf` (locations), `nginx/default.conf` (development, HTTP) and `nginx/templates/default.conf.template` (production, HTTPS, filled with `DOMAIN` when Nginx starts).
+
+## Automatic deploys
+
+After a push to `main`, once the `images` workflow has pushed that commit's images, the `deploy` workflow connects to the server over SSH and runs `infra/scripts/deploy.sh <sha>`:
+
+1. check out that exact commit in `/opt/queuetix/app` (for the Compose file, Nginx config and migrations)
+2. pull the images tagged with the commit SHA
+3. run the migrations
+4. `up -d --wait`, which recreates only the containers whose image changed
+5. remove images older than a week
+6. wait until `https://DOMAIN/api/healthz` answers, or fail the workflow
+
+Deploys never run in parallel, and a deploy can also be started by hand from the Actions tab with a commit SHA (to roll back, deploy an older SHA; migrations are not rolled back).
+
+Setup, once:
+
+- on the server, as the deploy user: `git clone https://github.com/AgnesFau/queuetix.git /opt/queuetix/app`, and put that user's public key for GitHub Actions in `~/.ssh/authorized_keys`
+- in GitHub, environment `production` with these secrets:
+  - `DEPLOY_HOST`: server address
+  - `DEPLOY_USER`: deploy user
+  - `DEPLOY_SSH_KEY`: the private key (ed25519, used only for this)
+  - `DEPLOY_KNOWN_HOSTS`: output of `ssh-keyscan -t ed25519 <host>`, checked against the server's real key. The workflow refuses unknown host keys.
+- repository variable `DEPLOY_ENABLED=true`. Until it is set, the workflow is skipped, so forks and the time before the VPS exists stay green.
