@@ -13,11 +13,15 @@ const (
 	EnvProduction  = "production"
 )
 
-const minSecretLen = 32
+const (
+	minSecretLen       = 32
+	defaultMetricsPort = 9091
+)
 
 type Config struct {
 	AppEnv             string
 	HTTPPort           int
+	MetricsPort        int
 	DatabaseURL        string
 	RedisURL           string
 	RedisPassword      string
@@ -43,6 +47,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	cfg := Config{
 		AppEnv:         r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
 		HTTPPort:       r.port("PORT", 8080),
+		MetricsPort:    r.port("METRICS_PORT", defaultMetricsPort),
 		DatabaseURL:    r.required("DATABASE_URL"),
 		RedisURL:       r.required("REDIS_URL"),
 		RedisPassword:  r.get("REDIS_PASSWORD"),
@@ -71,6 +76,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 
 type Worker struct {
 	AppEnv        string
+	MetricsPort   int
 	DatabaseURL   string
 	RedisURL      string
 	RedisPassword string
@@ -90,6 +96,7 @@ func loadWorker(lookup func(string) (string, bool)) (Worker, error) {
 	r := reader{lookup: lookup}
 	cfg := Worker{
 		AppEnv:        r.oneOf("APP_ENV", EnvDevelopment, EnvProduction),
+		MetricsPort:   r.port("METRICS_PORT", defaultMetricsPort),
 		DatabaseURL:   r.required("DATABASE_URL"),
 		RedisURL:      r.required("REDIS_URL"),
 		RedisPassword: r.get("REDIS_PASSWORD"),
