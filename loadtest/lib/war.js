@@ -209,6 +209,24 @@ export function getOrder(user, orderId) {
   return json(res) || {};
 }
 
+export function myOrders(user, eventId) {
+  const res = record(http.get(`${API}/me/orders`, params(user.token, "my_orders")));
+  const body = json(res) || {};
+  if (res.status !== 200 || !Array.isArray(body.orders)) {
+    return null;
+  }
+  return body.orders.filter((o) => o.event && o.event.id === eventId);
+}
+
+export function orderRequest(user, eventId, items, admissionToken, key) {
+  return {
+    method: "POST",
+    url: `${API}/orders`,
+    body: JSON.stringify({ event_id: eventId, items }),
+    params: params(user.token, "order_create", { "Idempotency-Key": key, "X-Admission-Token": admissionToken }),
+  };
+}
+
 export function waitForStatus(user, orderId, want, tries) {
   for (let i = 0; i < tries; i++) {
     const order = getOrder(user, orderId);
