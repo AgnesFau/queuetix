@@ -28,6 +28,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/queue"
 	"github.com/AgnesFau/queuetix/api/internal/server"
+	"github.com/AgnesFau/queuetix/api/internal/stats"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
@@ -95,7 +96,9 @@ func main() {
 	eventService := event.NewService(event.NewRepo(pool), stock)
 	events := event.NewHandler(eventService)
 	events.PublicRoutes(router)
-	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
+	admin := router.Group("/admin", requireUser, auth.RequireAdmin())
+	events.AdminRoutes(admin)
+	stats.NewHandler(stats.NewService(stats.NewRepo(pool), rdb)).AdminRoutes(admin)
 
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
 	limit := ratelimit.New(rdb, ratelimit.Rules{
