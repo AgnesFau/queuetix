@@ -220,6 +220,14 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:${GRAFANA_PORT:-3001}}
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${SMTP_ADDR:-mailpit:1025}
+      GF_SMTP_USER: ${SMTP_USERNAME:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${GRAFANA_ALERT_FROM:-grafana@queuetix.local}
+      GF_SMTP_FROM_NAME: QueueTix Grafana
+      GRAFANA_ALERT_EMAIL: ${GRAFANA_ALERT_EMAIL:-ops@queuetix.local}
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     volumes:
