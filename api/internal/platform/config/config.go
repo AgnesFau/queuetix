@@ -15,6 +15,11 @@ const (
 )
 
 const (
+	PaymentMidtrans = "midtrans"
+	PaymentMock     = "mock"
+)
+
+const (
 	minSecretLen       = 32
 	defaultMetricsPort = 9091
 )
@@ -36,6 +41,8 @@ type Config struct {
 	MidtransServerKey  string
 	MidtransClientKey  string
 	MidtransSnapURL    string
+	PaymentProvider    string
+	MockPaymentKey     string
 	PublicURL          string
 }
 
@@ -68,6 +75,13 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		cfg.MidtransServerKey = r.required("MIDTRANS_SERVER_KEY")
 		cfg.MidtransClientKey = r.required("MIDTRANS_CLIENT_KEY")
 		cfg.MidtransSnapURL = r.required("MIDTRANS_SNAP_URL")
+		cfg.PublicURL = r.required("PUBLIC_URL")
+	}
+	if r.get("PAYMENT_PROVIDER") != "" {
+		cfg.PaymentProvider = r.oneOf("PAYMENT_PROVIDER", PaymentMidtrans, PaymentMock)
+	}
+	if cfg.PaymentProvider == PaymentMock {
+		cfg.MockPaymentKey = r.secret("MOCK_PAYMENT_KEY")
 		cfg.PublicURL = r.required("PUBLIC_URL")
 	}
 
@@ -131,6 +145,32 @@ func LoadSeedEvents() (SeedEvents, error) {
 	}
 	if len(r.errs) > 0 {
 		return SeedEvents{}, &Error{Problems: r.errs}
+	}
+	return cfg, nil
+}
+
+type MockPay struct {
+	DatabaseURL    string
+	MockPaymentKey string
+	WebhookURL     string
+}
+
+func LoadMockPay() (MockPay, error) {
+	return loadMockPay(os.LookupEnv)
+}
+
+func loadMockPay(lookup func(string) (string, bool)) (MockPay, error) {
+	r := reader{lookup: lookup}
+	cfg := MockPay{
+		DatabaseURL:    r.required("DATABASE_URL"),
+		MockPaymentKey: r.secret("MOCK_PAYMENT_KEY"),
+		WebhookURL:     r.get("WEBHOOK_URL"),
+	}
+	if cfg.WebhookURL == "" {
+		cfg.WebhookURL = "http://api:8080/payments/webhook"
+	}
+	if len(r.errs) > 0 {
+		return MockPay{}, &Error{Problems: r.errs}
 	}
 	return cfg, nil
 }

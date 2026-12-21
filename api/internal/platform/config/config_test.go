@@ -113,6 +113,21 @@ func TestLoad(t *testing.T) {
 			wantErrs: []string{"MIDTRANS_CLIENT_KEY is required", "MIDTRANS_SNAP_URL is required", "PUBLIC_URL is required"},
 		},
 		{
+			name: "mock payments",
+			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "PAYMENT_PROVIDER": "mock", "MOCK_PAYMENT_KEY": testTicket, "PUBLIC_URL": "https://shop.test"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, PaymentProvider: PaymentMock, MockPaymentKey: testTicket, PublicURL: "https://shop.test"},
+		},
+		{
+			name:     "mock payments without a key",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "PAYMENT_PROVIDER": "mock", "MOCK_PAYMENT_KEY": "short"},
+			wantErrs: []string{"MOCK_PAYMENT_KEY is too short", "PUBLIC_URL is required"},
+		},
+		{
+			name:     "unknown payment provider",
+			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "PAYMENT_PROVIDER": "paypal"},
+			wantErrs: []string{`PAYMENT_PROVIDER="paypal" is invalid`},
+		},
+		{
 			name:     "JWT_SECRET too short",
 			env:      map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": "short", "TICKET_SECRET": testTicket},
 			wantErrs: []string{"JWT_SECRET is too short"},
@@ -147,6 +162,19 @@ func TestLoad(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoadMockPay(t *testing.T) {
+	got, err := loadMockPay(envFrom(map[string]string{"DATABASE_URL": testDB, "MOCK_PAYMENT_KEY": testTicket}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (MockPay{DatabaseURL: testDB, MockPaymentKey: testTicket, WebhookURL: "http://api:8080/payments/webhook"}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if _, err := loadMockPay(envFrom(map[string]string{"DATABASE_URL": testDB})); err == nil || !strings.Contains(err.Error(), "MOCK_PAYMENT_KEY is required") {
+		t.Fatalf("err = %v, want MOCK_PAYMENT_KEY is required", err)
 	}
 }
 

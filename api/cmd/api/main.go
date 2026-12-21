@@ -115,7 +115,10 @@ func main() {
 		Routes(router, requireUser, limit, idempotency.Middleware(rdb, currentUser), queue.NewAdmissions(rdb).Require(), events.RequireOpenSale())
 
 	var provider payment.PaymentProvider
-	if cfg.MidtransServerKey == "" {
+	if cfg.PaymentProvider == config.PaymentMock {
+		log.Warn("payments use the mock provider: orders are paid by signed notifications made with MOCK_PAYMENT_KEY, not by Midtrans")
+		provider = payment.NewMock(cfg.MockPaymentKey)
+	} else if cfg.MidtransServerKey == "" {
 		log.Warn("payments are disabled, MIDTRANS_SERVER_KEY is not set")
 	} else {
 		provider = payment.NewMidtrans(payment.MidtransConfig{
