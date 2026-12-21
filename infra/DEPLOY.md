@@ -8,6 +8,14 @@ Production runs on one VPS with Docker Compose, using `infra/docker-compose.prod
 - only Nginx is published. Grafana listens on `127.0.0.1:3001`, and Postgres, Redis and Prometheus have no published port.
 - container logs are capped at 5 × 10 MB per service
 
+## Images
+
+The `images` workflow builds five images on every pull request that touches `api/` or `web/` (build only, to catch a broken Dockerfile) and pushes them to GHCR on every push to `main`:
+
+`ghcr.io/agnesfau/queuetix-{api,worker,seed,ops,web}`, tagged with the full commit SHA and `latest`.
+
+Set `IMAGE_TAG` to a commit SHA to run exactly that commit, or to `latest`. The repository is public, so the packages can be public too and the server pulls them without logging in; for private packages run `docker login ghcr.io` on the server with a token that has `read:packages`.
+
 ## Secrets file
 
 The server keeps its secrets in `/opt/queuetix/.env` (mode `600`, owned by the deploy user), never in git. Start from `infra/env.prod.example`:
