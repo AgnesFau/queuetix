@@ -2,6 +2,7 @@ package stats
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -143,4 +144,15 @@ func (r *Repo) EventOrderCounts(ctx context.Context, eventID string) (map[string
 		return nil, fmt.Errorf("scan event orders: %w", err)
 	}
 	return counts, nil
+}
+
+func (r *Repo) FindEvent(ctx context.Context, ref string) (id, slug string, err error) {
+	err = r.pool.QueryRow(ctx, `SELECT id::text, slug FROM events WHERE slug = $1 OR id::text = $1`, ref).Scan(&id, &slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", errEventNotFound
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("find event: %w", err)
+	}
+	return id, slug, nil
 }

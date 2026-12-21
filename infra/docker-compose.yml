@@ -272,6 +272,25 @@ services:
       redis:
         condition: service_healthy
 
+  ops:
+    build:
+      context: ../api
+      target: ops
+    image: queuetix-ops
+    profiles: ["tools"]
+    environment:
+      DATABASE_URL: postgres://postgres:5432/?sslmode=disable
+      PGUSER: ${POSTGRES_USER:-queuetix}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-queuetix}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   postgres-test:
     image: postgres:18-alpine
     profiles: ["test"]
