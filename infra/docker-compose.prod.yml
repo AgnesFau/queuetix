@@ -138,6 +138,7 @@ services:
     command: ["/bin/sh", "-c", "while :; do sleep 6h; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN}
+      GRAFANA_HTPASSWD: ${GRAFANA_HTPASSWD:?set GRAFANA_HTPASSWD, see infra/DEPLOY.md}
     ports:
       - "${HTTP_BIND:-0.0.0.0}:80:80"
       - "${HTTP_BIND:-0.0.0.0}:443:443"
@@ -221,7 +222,11 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
-      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3001}
+      GF_SERVER_ROOT_URL: https://${DOMAIN:?set DOMAIN}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
       GF_SMTP_ENABLED: "true"
       GF_SMTP_HOST: ${SMTP_ADDR:?set SMTP_ADDR}
       GF_SMTP_USER: ${SMTP_USERNAME:-}

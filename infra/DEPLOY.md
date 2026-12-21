@@ -104,3 +104,19 @@ $P start api worker
 ```
 
 Redis is not in the backup. After a restore, run `$P run --rm ops reconcile-fix <event>` for every published event so the live stock matches Postgres again.
+
+## Grafana access
+
+Grafana is at `https://DOMAIN/grafana/`, behind two logins:
+
+1. HTTP basic auth in Nginx, so bots and scanners never reach Grafana itself
+2. Grafana's own login (`GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`). Sign-up and anonymous access are off.
+
+Make the basic auth line once and paste it into `/opt/queuetix/.env` as printed (single quotes included, so Compose does not read the `$` in the hash):
+
+```sh
+printf '%s\n' 'a-long-password' | sh infra/scripts/grafana-htpasswd.sh ops
+# GRAFANA_HTPASSWD='ops:$apr1$...'
+```
+
+Grafana also listens on `127.0.0.1:3001` on the server, reachable through an SSH tunnel (`ssh -L 3001:127.0.0.1:3001 <server>`, then `http://localhost:3001/grafana/`). Prometheus has no published port at all.
