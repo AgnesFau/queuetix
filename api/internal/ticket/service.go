@@ -9,7 +9,11 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/uuid"
 )
 
-var errTicketNotFound = apierr.New(http.StatusNotFound, "ticket_not_found", "ticket not found")
+var (
+	errTicketNotFound    = apierr.New(http.StatusNotFound, "ticket_not_found", "ticket not found")
+	errInvalidTicket     = apierr.New(http.StatusBadRequest, "invalid_ticket", "this QR code is not a QueueTix ticket")
+	errTicketAlreadyUsed = apierr.New(http.StatusConflict, "ticket_already_used", "this ticket has already been scanned")
+)
 
 type Service struct {
 	repo   *Repo
@@ -40,4 +44,19 @@ func (s *Service) QRCode(ctx context.Context, userID, ticketID string) ([]byte, 
 		return nil, err
 	}
 	return QRCode(token)
+}
+
+func (s *Service) Validate(ctx context.Context, token string) (Admission, error) {
+	ticketID, eventID, err := s.signer.Verify(token)
+	if err != nil {
+		return Admission{}, errInvalidTicket
+	}
+	a, err := s.repo.markUsed(ctx, ticketID, eventID)
+	switch {
+	case errors.Is(err, errNotFound):
+		return Admission{}, errTicketNotFound
+	case errors.Is(err, errAlreadyUsed):
+		return Admission{}, errTicketAlreadyUsed
+	}
+	return a, err
 }

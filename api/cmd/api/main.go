@@ -128,7 +128,9 @@ func main() {
 		})
 	}
 	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser, limit)
-	ticket.NewHandler(ticket.NewService(ticket.NewRepo(pool), ticket.NewSigner(cfg.TicketSecret))).Routes(router, requireUser)
+	tickets := ticket.NewHandler(ticket.NewService(ticket.NewRepo(pool), ticket.NewSigner(cfg.TicketSecret)))
+	tickets.Routes(router, requireUser)
+	tickets.StaffRoutes(router.Group("/", requireUser, auth.RequireAdmin()))
 
 	srv := &http.Server{
 		Addr:              addr,
