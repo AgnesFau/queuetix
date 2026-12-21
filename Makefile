@@ -11,7 +11,7 @@ ifneq ($(OS),Windows_NT)
 MIGRATE_NEW_USER := --user $(shell id -u):$(shell id -g)
 endif
 
-.PHONY: up down migrate-up migrate-down migrate-new seed-admin seed-events seed-users reconcile-fix mock-pay loadtest test test-api test-web lint lint-api lint-web
+.PHONY: up down migrate-up migrate-down migrate-new seed-admin seed-events seed-users reconcile-fix mock-pay loadtest loadtest-verify test test-api test-web lint lint-api lint-web
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -47,6 +47,9 @@ reconcile-fix:
 loadtest:
 	$(if $(strip $(SCENARIO)),,$(error usage: make loadtest SCENARIO=<name>, see loadtest/README.md))
 	sh loadtest/run.sh $(SCENARIO)
+
+loadtest-verify:
+	sh loadtest/verify.sh $(EVENT)
 
 mock-pay:
 	$(if $(strip $(ORDER)),,$(error usage: make mock-pay ORDER=<order id> [STATUS=settlement|pending|cancel|expire|deny]))

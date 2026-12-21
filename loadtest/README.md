@@ -46,3 +46,27 @@ sh loadtest/run.sh war
 | `event-page` | Spike of anonymous refreshes of one event before the war: `GET /api/events/{slug}` (cached by Nginx) and, for `PAGE_RATIO` of them, the HTML page | `RATE` (req/s, default 1000), `HOLD` (default `1m`), `EVENT_SLUG` (default: first published event), `PAGE_RATIO` (default 0.2) |
 
 Thresholds make k6 exit non-zero when a target is missed. For `war`: p95 `queue_status` < 200 ms, p95 `order_create` < 500 ms, < 1 % 5xx, no 429 from the per-user limits, > 99 % checks. Custom counters (`war_joined`, `war_admitted`, `war_orders`, `war_paid`, `war_sold_out`, `war_gave_up`) and trends (`war_time_to_admission`, `war_time_to_order`, from the moment the sale opens) are in the summary. For `double-click`: `double_click_duplicate_orders` and `double_click_missing_orders` must stay 0. For `webhook-replay`: `webhook_duplicate_tickets` and `webhook_missing_tickets` must stay 0 and no webhook delivery may fail. For `no-pay`: every early order expired, the late buyers saw `paused` and then all bought (`no_pay_late_buyers_paid` = min(`LATE`, `TICKETS`)). For `two-events`: `two_events_queue_leaks` 0, p95 `queue_status` < 200 ms and paid orders > 0 in each event separately, no overselling in either. For `event-page`, p95 < 200 ms and < 1 % errors on the API, < 1 % errors on the page, > 95 % cache hits.
+
+## After every run: verify
+
+```sh
+sh loadtest/verify.sh [event slug or id]     # make loadtest-verify [EVENT=...]
+```
+
+Run it on the machine that hosts the stack (it uses `docker compose exec` on Postgres and Redis; set `COMPOSE` for another Compose command, such as the production one). Without an event it checks every published event. Each line is PASS, FAIL or INFO, and the script exits 1 if anything fails:
+
+| Check | Fails when |
+|---|---|
+| `oversell` | a category sold more than its quota |
+| `sold-equals-tickets` | `sold` differs from the number of tickets issued for the category |
+| `paid-orders-tickets` | a `PAID` order does not have exactly one ticket per seat bought |
+| `tickets-only-for-paid` | a ticket belongs to an order that is not `PAID` |
+| `duplicate-ticket-codes` | a ticket code appears twice |
+| `one-pending-order` | a user has more than one `PENDING` order for an event |
+| `ticket-limit` | a user holds or owns more than 4 tickets for an event |
+| `duplicate-orders` | two orders share a user and an idempotency key |
+| `paid-orders-have-payment` | a paid order with a price has no payment notification stored |
+| `expired-holds-released` | a `PENDING` order is more than 1 minute past its deadline (the sweeper fell behind) |
+| `redis-stock` | the live stock in Redis is not quota − sold − tickets in pending holds |
+
+Once every hold has finished, `redis-stock` is exactly "Redis = quota − sold".
