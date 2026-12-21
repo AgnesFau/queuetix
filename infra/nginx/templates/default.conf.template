@@ -1,0 +1,57 @@
+include /etc/nginx/queuetix/http.conf;
+
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  "" "";
+}
+
+server {
+  listen 80 default_server;
+  server_name ${DOMAIN};
+  server_tokens off;
+
+  location /.well-known/acme-challenge/ {
+    root /var/www/certbot;
+  }
+
+  location = /nginx-health {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  location / {
+    return 301 https://${DOMAIN}$request_uri;
+  }
+}
+
+server {
+  listen 443 ssl default_server;
+  http2 on;
+  server_name ${DOMAIN};
+
+  ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_prefer_server_ciphers off;
+  ssl_session_cache shared:TLS:10m;
+  ssl_session_timeout 1d;
+  ssl_session_tickets off;
+
+  include /etc/nginx/queuetix/server.conf;
+
+  location /grafana/ {
+    auth_basic "QueueTix Grafana";
+    auth_basic_user_file /etc/nginx/conf.d/grafana.htpasswd;
+    set $grafana http://grafana:3000;
+    proxy_pass $grafana;
+    proxy_set_header Host $http_host;
+    proxy_set_header Authorization "";
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
