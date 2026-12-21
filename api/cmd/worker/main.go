@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -16,9 +18,11 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/jobqueue"
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/mailer"
+	"github.com/AgnesFau/queuetix/api/internal/platform/metrics"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/platform/worker"
 	"github.com/AgnesFau/queuetix/api/internal/queue"
+	"github.com/AgnesFau/queuetix/api/internal/stats"
 	"github.com/AgnesFau/queuetix/api/internal/ticket"
 )
 
@@ -76,6 +80,17 @@ func run() error {
 	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, emails)
 	admitter := queue.NewAdmitter(event.NewService(event.NewRepo(pool), stock), rdb)
 
+	reg := metrics.NewRegistry(log)
+	stats.NewCollector(stats.NewRepo(pool), rdb).Register(reg)
+	metricsSrv := metrics.NewServer(cfg.MetricsPort, reg)
+	metricsErr := make(chan error, 1)
+	go func() {
+		if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			metricsErr <- fmt.Errorf("metrics listen: %w", err)
+			stop()
+		}
+	}()
+
 	log.Info("worker started", "env", cfg.AppEnv)
 	worker.Run(ctx, log, shutdownGrace,
 		worker.Job{Name: "admit-buyers", Every: admitInterval, Run: admitter.Run},
@@ -84,6 +99,16 @@ func run() error {
 			return emails.Process(ctx, emailer.SendTickets)
 		}},
 	)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	defer cancel()
+	if err := metricsSrv.Shutdown(shutdownCtx); err != nil {
+		log.Error("metrics shutdown failed", "err", err)
+	}
 	log.Info("worker stopped")
-	return nil
+	select {
+	case err := <-metricsErr:
+		return err
+	default:
+		return nil
+	}
 }
