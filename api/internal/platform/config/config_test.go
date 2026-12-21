@@ -30,17 +30,17 @@ func TestLoad(t *testing.T) {
 		{
 			name: "defaults applied",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket},
 		},
 		{
 			name: "all set",
-			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": "secret"},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
+			env:  map[string]string{"APP_ENV": "production", "PORT": "9000", "METRICS_PORT": "9300", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": "secret"},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, MetricsPort: 9300, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
 		},
 		{
 			name: "whitespace trimmed",
 			env:  map[string]string{"APP_ENV": " production ", "PORT": " 9000 ", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "REDIS_PASSWORD": " secret "},
-			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
+			want: Config{AppEnv: EnvProduction, HTTPPort: 9000, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, RedisPassword: "secret"},
 		},
 		{
 			name:     "APP_ENV missing",
@@ -70,7 +70,7 @@ func TestLoad(t *testing.T) {
 		{
 			name: "trusted proxies parsed",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "TRUSTED_PROXIES": "10.0.0.0/8, 172.16.0.0/12"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, TrustedProxies: []string{"10.0.0.0/8", "172.16.0.0/12"}},
 		},
 		{
 			name:     "trusted proxies invalid",
@@ -80,7 +80,7 @@ func TestLoad(t *testing.T) {
 		{
 			name: "google configured",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "GOOGLE_CLIENT_ID": "id", "GOOGLE_CLIENT_SECRET": "secret", "GOOGLE_REDIRECT_URL": "http://localhost/cb"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, GoogleClientID: "id", GoogleClientSecret: "secret", GoogleRedirectURL: "http://localhost/cb"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, GoogleClientID: "id", GoogleClientSecret: "secret", GoogleRedirectURL: "http://localhost/cb"},
 		},
 		{
 			name:     "google half configured",
@@ -90,7 +90,7 @@ func TestLoad(t *testing.T) {
 		{
 			name: "midtrans configured",
 			env:  map[string]string{"APP_ENV": "development", "DATABASE_URL": testDB, "REDIS_URL": testRedis, "JWT_SECRET": testJWT, "TICKET_SECRET": testTicket, "MIDTRANS_SERVER_KEY": "server", "MIDTRANS_CLIENT_KEY": "client", "MIDTRANS_SNAP_URL": "https://snap.test", "PUBLIC_URL": "https://shop.test"},
-			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
+			want: Config{AppEnv: EnvDevelopment, HTTPPort: 8080, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, JWTSecret: testJWT, TicketSecret: testTicket, MidtransServerKey: "server", MidtransClientKey: "client", MidtransSnapURL: "https://snap.test", PublicURL: "https://shop.test"},
 		},
 		{
 			name:     "midtrans half configured",
@@ -156,7 +156,7 @@ func TestLoadWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Worker{
-		AppEnv: EnvProduction, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret",
+		AppEnv: EnvProduction, MetricsPort: 9091, DatabaseURL: testDB, RedisURL: testRedis, RedisPassword: "secret",
 		PublicURL: "https://shop.test", TicketSecret: testJWT, SMTPAddr: "mail:25", MailFrom: "a@x.test",
 	}
 	if got != want {
