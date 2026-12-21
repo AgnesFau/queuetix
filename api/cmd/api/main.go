@@ -24,6 +24,7 @@ import (
 	"github.com/AgnesFau/queuetix/api/internal/platform/logger"
 	"github.com/AgnesFau/queuetix/api/internal/platform/metrics"
 	"github.com/AgnesFau/queuetix/api/internal/platform/middleware"
+	"github.com/AgnesFau/queuetix/api/internal/platform/ratelimit"
 	"github.com/AgnesFau/queuetix/api/internal/platform/redisclient"
 	"github.com/AgnesFau/queuetix/api/internal/queue"
 	"github.com/AgnesFau/queuetix/api/internal/server"
@@ -96,12 +97,19 @@ func main() {
 	events.PublicRoutes(router)
 	events.AdminRoutes(router.Group("/admin", requireUser, auth.RequireAdmin()))
 
-	queue.NewHandler(queue.NewService(eventService, rdb)).Routes(router, requireUser)
-
 	currentUser := func(c *gin.Context) string { return auth.CurrentUser(c).UserID }
+	limit := ratelimit.New(rdb, ratelimit.Rules{
+		ratelimit.RouteKey(http.MethodPost, "/queue/:event/join"):  {Limit: 3, Window: 10 * time.Second},
+		ratelimit.RouteKey(http.MethodGet, "/queue/:event/status"): {Limit: 6, Window: 10 * time.Second},
+		ratelimit.RouteKey(http.MethodPost, "/orders"):             {Limit: 5, Window: 10 * time.Second},
+		ratelimit.RouteKey(http.MethodPost, "/orders/:id/pay"):     {Limit: 5, Window: 10 * time.Second},
+	}, currentUser).Middleware()
+
+	queue.NewHandler(queue.NewService(eventService, rdb)).Routes(router, requireUser, limit)
+
 	orders := booking.NewService(booking.NewRepo(pool), stock, ticket.Issuer{}, jobqueue.New(rdb, jobqueue.TicketEmails))
 	booking.NewHandler(orders).
-		Routes(router, requireUser, idempotency.Middleware(rdb, currentUser), queue.NewAdmissions(rdb).Require(), events.RequireOpenSale())
+		Routes(router, requireUser, limit, idempotency.Middleware(rdb, currentUser), queue.NewAdmissions(rdb).Require(), events.RequireOpenSale())
 
 	var provider payment.PaymentProvider
 	if cfg.MidtransServerKey == "" {
@@ -113,7 +121,7 @@ func main() {
 			SnapURL:   cfg.MidtransSnapURL,
 		})
 	}
-	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser)
+	payment.NewHandler(payment.NewService(payment.NewRepo(pool), orders, rdb, provider, cfg.PublicURL)).Routes(router, requireUser, limit)
 	ticket.NewHandler(ticket.NewService(ticket.NewRepo(pool), ticket.NewSigner(cfg.TicketSecret))).Routes(router, requireUser)
 
 	srv := &http.Server{
